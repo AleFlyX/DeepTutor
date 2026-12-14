@@ -7,6 +7,16 @@ plugin), not from a test module — otherwise pytest raises
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import pytest
+
+
+@pytest.fixture
+def restore_cwd_after_graphrag(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Restore the working directory after the GraphRAG SDK loads a config."""
+    monkeypatch.chdir(Path.cwd())
+
 
 def pytest_addoption(parser):
     """Register the ``--pipeline`` CLI option used by the integration tests."""

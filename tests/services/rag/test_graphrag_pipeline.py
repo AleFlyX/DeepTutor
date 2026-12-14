@@ -768,6 +768,7 @@ def test_write_settings_roundtrips(tmp_path) -> None:
     assert "completion_models" in loaded and "embedding_models" in loaded
 
 
+@pytest.mark.usefixtures("restore_cwd_after_graphrag")
 def test_write_settings_loads_and_builds_cache_via_real_graphrag(tmp_path) -> None:
     """The generated settings.yaml must survive GraphRAG's own config loader and
     cache factory, not just our own yaml.safe_load roundtrip above.
@@ -778,8 +779,7 @@ def test_write_settings_loads_and_builds_cache_via_real_graphrag(tmp_path) -> No
     ``load_config`` raises ``ValueError: Invalid placeholder``. And GraphRAG's
     ``CacheFactory`` only registers ``json``/``memory``/``none`` cache types;
     ``cache.type`` must be ``"json"``, not the ``"file"`` *storage* type.
-    This is not installed in CI (see the module docstring), so it is skipped
-    there; run locally with the ``graphrag`` extra installed to exercise it.
+    This test runs when the optional GraphRAG SDK is installed.
     """
     pytest.importorskip("graphrag")
     from graphrag.config.load_config import load_config
@@ -797,6 +797,7 @@ def test_write_settings_loads_and_builds_cache_via_real_graphrag(tmp_path) -> No
     assert type(cache).__name__ == "JsonCache"
 
 
+@pytest.mark.usefixtures("restore_cwd_after_graphrag")
 def test_real_graphrag_model_config_preserves_embedding_request_options(tmp_path) -> None:
     pytest.importorskip("graphrag")
 

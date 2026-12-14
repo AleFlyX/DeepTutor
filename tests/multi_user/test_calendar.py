@@ -202,6 +202,7 @@ def test_automation_projection_and_cancellation_enforce_owner_and_workspace(
     from deeptutor.services.calendar.recurrence import parse_instant
     from deeptutor.services.cron import service as cron
 
+    monkeypatch.setattr(cron, "_service", None)
     due = datetime.now(timezone.utc) + timedelta(hours=2)
     with as_user("alice"):
         first = get_content_workspace_service().create_workspace("First")["workspace_id"]
@@ -213,7 +214,6 @@ def test_automation_projection_and_cancellation_enforce_owner_and_workspace(
             schedule=cron.CronSchedule(kind="at", at_ms=int(due.timestamp() * 1000)),
             owner=cron.CronOwner(kind="chat", user_id="alice", workspace_id=first),
         )
-    monkeypatch.setattr(cron, "get_cron_service", lambda: service)
     params = {
         "start": (due - timedelta(hours=1)).isoformat(),
         "end": (due + timedelta(hours=1)).isoformat(),

@@ -14,6 +14,15 @@ from deeptutor.core.capability_protocol import CapabilityManifest, TurnCapabilit
 from deeptutor.core.context import Attachment, UnifiedContext
 from deeptutor.runtime.stream_bus import StreamBus
 
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node, error):
+    """Fail the suite when xdist reports an unexpected worker exit."""
+    # pytest-xdist issue 814 can report success after a collection-stage crash.
+    if error is not None:
+        pytest.exit(f"pytest worker {node.gateway.id} stopped: {error}", returncode=1)
+
+
 # ---------------------------------------------------------------------------
 # Multi-user legacy migration guard
 # ---------------------------------------------------------------------------

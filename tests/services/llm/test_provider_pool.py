@@ -285,13 +285,15 @@ class _LoopRecordingProvider(_FakeProvider):
 
 
 def _lease_on_private_loop(config: LLMConfig) -> None:
-    """Use the pool the way synchronous worker-thread callers do (``asyncio.run``)."""
+    """Lease a provider on an event loop owned by the worker thread."""
 
     async def _lease() -> None:
         with provider_factory.acquire_runtime_provider(config):
             await asyncio.sleep(0)
 
-    asyncio.run(_lease())
+    # GraphRAG's nest_asyncio2 patch can make asyncio.run leave the loop open.
+    with asyncio.Runner() as runner:
+        runner.run(_lease())
 
 
 @pytest.mark.asyncio
