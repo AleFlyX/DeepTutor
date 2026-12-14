@@ -379,6 +379,11 @@ jobs:
         shell: bash
         run: |
           echo "🧪 Running Python tests on Python ${{ matrix.python-version }}"
+          # Preserve the default tokenizer cache before isolating worker temporary files.
+          if [[ ! -v TIKTOKEN_CACHE_DIR && ! -v DATA_GYM_CACHE_DIR ]]; then
+            tokenizer_temp="$(python -c 'import tempfile; print(tempfile.gettempdir())')"
+            export TIKTOKEN_CACHE_DIR="$tokenizer_temp/data-gym-cache"
+          fi
           test_root="$(mktemp -d "$RUNNER_TEMP/python-tests.XXXXXX")"
           for node in controller gw0 gw1; do
             settings="$test_root/$node/runtime/data/user/settings"
