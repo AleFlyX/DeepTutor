@@ -164,6 +164,8 @@ jobs:
 
       - name: Run complete deterministic frontend gate
         working-directory: web
+        env:
+          DEEPTUTOR_WEB_PARALLEL_UNIT_LINT: "1"
         run: npm run check
 
       - name: Install Playwright Chromium

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
@@ -74,9 +75,11 @@ test("package exposes deterministic frontend checks", () => {
   const scripts = packageJson.scripts as Record<string, string>;
 
   assert.equal(scripts.typecheck, "node ./scripts/typecheck.mjs");
+  assert.equal(scripts["test:unit"], "vitest run");
+  assert.equal(scripts.lint, "eslint .");
   assert.equal(
     scripts["check:fast"],
-    "npm run contracts:check && npm run architecture:check && npm run typecheck && npm run test:node && npm run test:unit && npm run lint && npm run i18n:check",
+    "npm run contracts:check && npm run architecture:check && npm run typecheck && npm run test:node && node ./scripts/check-unit-and-lint.mjs && npm run i18n:check",
   );
   assert.equal(
     scripts.check,
@@ -84,6 +87,70 @@ test("package exposes deterministic frontend checks", () => {
   );
   assert.match(scripts["test:e2e:critical"], /critical-turns/);
   assert.match(scripts["test:e2e:multi-worker"], /multi-worker-turns-desktop/);
+});
+
+test("web unit and lint checks keep their failure status in both modes", (t) => {
+  const scratch = mkdtempSync(path.join(tmpdir(), "deeptutor-web-gates-"));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const npmStub = path.join(scratch, "npm-stub.mjs");
+  writeFileSync(
+    npmStub,
+    `
+import { existsSync, writeFileSync } from "node:fs";
+import { setTimeout } from "node:timers/promises";
+
+const [, , command, name] = process.argv;
+if (command !== "run" || !["test:unit", "lint"].includes(name)) process.exit(99);
+if (process.env.DEEPTUTOR_WEB_PARALLEL_UNIT_LINT === "1") {
+  const isLint = name === "lint";
+  writeFileSync(isLint ? "lint-started" : "unit-started", "");
+  const counterpart = isLint ? "unit-started" : "lint-started";
+  // Wait for both commands to start before reporting completion.
+  const deadline = performance.now() + 4000;
+  while (!existsSync(counterpart) && performance.now() < deadline) {
+    await setTimeout(20);
+  }
+  if (!existsSync(counterpart)) process.exit(98);
+}
+console.log(name);
+if (name === process.env.FAILING_SCRIPT) process.exitCode = 17;
+`,
+  );
+  const entry = path.join(webRoot, "scripts", "check-unit-and-lint.mjs");
+  const cases = [
+    { parallel: false, failure: "", status: 0, ran: ["test:unit", "lint"] },
+    { parallel: false, failure: "test:unit", status: 17, ran: ["test:unit"] },
+    {
+      parallel: true,
+      failure: "test:unit",
+      status: 17,
+      ran: ["lint", "test:unit"],
+    },
+    { parallel: true, failure: "lint", status: 17, ran: ["lint", "test:unit"] },
+    { parallel: true, failure: "", status: 0, ran: ["lint", "test:unit"] },
+  ];
+
+  for (const { parallel, failure, status, ran } of cases) {
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      npm_execpath: npmStub,
+      FAILING_SCRIPT: failure,
+    };
+    delete env.DEEPTUTOR_WEB_PARALLEL_UNIT_LINT;
+    if (parallel) env.DEEPTUTOR_WEB_PARALLEL_UNIT_LINT = "1";
+
+    const result = spawnSync(process.execPath, [entry], {
+      cwd: mkdtempSync(path.join(scratch, "case-")),
+      env,
+      encoding: "utf8",
+      timeout: 10_000,
+    });
+
+    assert.ifError(result.error);
+    assert.equal(result.status, status, result.stderr);
+    const commands = result.stdout.trim().split(/\r?\n/);
+    assert.deepEqual(parallel ? commands.sort() : commands, ran);
+  }
 });
 
 test("standalone typecheck ignores stale generated Next route validators", () => {
