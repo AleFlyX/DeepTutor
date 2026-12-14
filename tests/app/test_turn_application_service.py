@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import aclosing
 import json
+import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -11,6 +13,7 @@ from deeptutor.app.container import RuntimeRegistry
 from deeptutor.app.service import TurnApplicationService
 from deeptutor.core.stream import StreamEvent, StreamEventType
 from deeptutor.runtime.coordination import MemoryCoordinator
+from deeptutor.runtime.coordination import memory as memory_coordination
 from deeptutor.services.session.context_builder import ContextBuilder
 from deeptutor.services.session.sqlite_store import SQLiteSessionStore
 from deeptutor.services.session.turn_runtime import _TurnExecution
@@ -764,7 +767,9 @@ async def test_cancelling_receipt_wait_preserves_owner_and_later_replay(
 
 
 @pytest.mark.asyncio
-async def test_second_worker_reads_shared_event_tail_without_mutating_turn(tmp_path) -> None:
+async def test_second_worker_reads_shared_event_tail_without_mutating_turn(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     db_path = tmp_path / "chat_history.db"
     owner_store = SQLiteSessionStore(db_path)
     subscriber_store = SQLiteSessionStore(db_path)
@@ -815,11 +820,22 @@ async def test_second_worker_reads_shared_event_tail_without_mutating_turn(tmp_p
     persisted = await subscriber_store.get_turn(turn_id)
     assert persisted is not None and persisted["status"] == "running"
 
-    events = [event async for event in subscriber_service.subscribe_turn(turn_id)]
-    assert [(event["seq"], event["type"]) for event in events] == [
-        (1, "content"),
-        (2, "done"),
-    ]
+    async with asyncio.timeout(30), aclosing(subscriber_service.subscribe_turn(turn_id)) as stream:
+        events = [await anext(stream), await anext(stream)]
+        assert [(event["seq"], event["type"]) for event in events] == [
+            (1, "content"),
+            (2, "done"),
+        ]
+        assert await coordinator.get_lease(turn_id) == lease
+        # Advance lease time only after replaying both events from the live owner.
+        monkeypatch.setattr(
+            memory_coordination,
+            "time",
+            SimpleNamespace(time=lambda: lease.expires_at, monotonic=time.monotonic),
+        )
+        assert await coordinator.get_lease(turn_id) is None
+        assert [event async for event in stream] == []
+    assert await subscriber_store.get_turn(turn_id) == persisted
 
     await owner_store.append_events(turn_id, events, fencing_token=lease.fencing_token)
     await owner_store.transition_turn(

@@ -11,6 +11,8 @@ operations with a clear error instead of hanging indefinitely.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from contextvars import ContextVar
 import threading
 import time
@@ -39,6 +41,20 @@ async def _async_noop(*args, **kwargs) -> None:
     """Async stand-in for connectivity checks that need no provider call."""
 
 
+@contextmanager
+def _blocked_index_step() -> Iterator[Callable[..., None]]:
+    """Keep the executor stalled until the test has observed the guard."""
+    release = threading.Event()
+
+    def wait_for_release(*_args, **_kwargs) -> None:
+        release.wait(timeout=5)
+
+    try:
+        yield wait_for_release
+    finally:
+        release.set()
+
+
 def _make_pipeline(tmp_path, monkeypatch: pytest.MonkeyPatch) -> Any:
     """Build a pipeline with provider calls neutralized for fast tests."""
     pipeline_module, _storage_module, LlamaIndexPipeline = _llamaindex_modules()
@@ -65,14 +81,12 @@ async def test_stall_guard_raises_when_no_progress_is_reported(
     pipeline_module, _, _ = _llamaindex_modules()
     monkeypatch.setattr(pipeline_module, "_INDEX_STALL_POLL_SECONDS", 0.05)
 
-    def never_finishes():
-        time.sleep(5)
-
     started = time.monotonic()
-    with pytest.raises(pipeline_module.IndexingStallError, match="no progress"):
-        await pipeline_module._run_with_stall_guard(
-            never_finishes, progress_callback=None, stall_timeout=0.2
-        )
+    with _blocked_index_step() as block:
+        with pytest.raises(pipeline_module.IndexingStallError, match="no progress"):
+            await pipeline_module._run_with_stall_guard(
+                block, progress_callback=None, stall_timeout=0.2
+            )
     assert time.monotonic() - started < 10
 
 
@@ -266,15 +280,11 @@ async def test_initialize_fails_bounded_when_indexing_stalls(
     pipeline_module, storage_module, _ = _llamaindex_modules()
     pipeline = _make_pipeline(tmp_path, monkeypatch)
 
-    def _blocking_create_index(*args, **kwargs):
-        del args, kwargs
-        time.sleep(5)
-
-    monkeypatch.setattr(storage_module, "create_index", _blocking_create_index)
-
     started = time.monotonic()
-    with pytest.raises(pipeline_module.IndexingStallError, match="no progress"):
-        await pipeline.initialize("kb", ["doc.pdf"])
+    with _blocked_index_step() as block:
+        monkeypatch.setattr(storage_module, "create_index", block)
+        with pytest.raises(pipeline_module.IndexingStallError, match="no progress"):
+            await pipeline.initialize("kb", ["doc.pdf"])
     assert time.monotonic() - started < 10
 
 
@@ -286,15 +296,11 @@ async def test_add_documents_fails_bounded_when_new_index_stalls(
     pipeline_module, storage_module, _ = _llamaindex_modules()
     pipeline = _make_pipeline(tmp_path, monkeypatch)
 
-    def _blocking_create_index(*args, **kwargs):
-        del args, kwargs
-        time.sleep(5)
-
-    monkeypatch.setattr(storage_module, "create_index", _blocking_create_index)
-
     started = time.monotonic()
-    with pytest.raises(pipeline_module.IndexingStallError, match="no progress"):
-        await pipeline.add_documents("kb", ["doc.pdf"])
+    with _blocked_index_step() as block:
+        monkeypatch.setattr(storage_module, "create_index", block)
+        with pytest.raises(pipeline_module.IndexingStallError, match="no progress"):
+            await pipeline.add_documents("kb", ["doc.pdf"])
     assert time.monotonic() - started < 10
 
 
