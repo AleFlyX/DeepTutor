@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
+from types import SimpleNamespace
 
 import httpx
 import pytest
 
+from deeptutor.services.codex_auth import client_version
 from deeptutor.services.codex_auth.client_version import latest_client_version
 from deeptutor.services.codex_auth.constants import (
     CODEX_GITHUB_MAX_RELEASE_BYTES,
@@ -155,7 +157,19 @@ async def test_cancellation_is_not_swallowed() -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("stall", [False, True])
-async def test_stream_is_closed_at_size_limit_or_total_deadline(stall: bool) -> None:
+async def test_stream_is_closed_at_size_limit_or_total_deadline(
+    stall: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    timeouts: list[asyncio.Timeout] = []
+
+    def capture_timeout(delay: float | None) -> asyncio.Timeout:
+        timeout = asyncio.timeout(delay)
+        timeouts.append(timeout)
+        return timeout
+
+    if stall:
+        monkeypatch.setattr(client_version, "asyncio", SimpleNamespace(timeout=capture_timeout))
+
     class MetadataStream(httpx.AsyncByteStream):
         """Serve slow or oversized chunks without a Content-Length header."""
 
@@ -165,7 +179,10 @@ async def test_stream_is_closed_at_size_limit_or_total_deadline(stall: bool) -> 
 
         async def __aiter__(self) -> AsyncIterator[bytes]:
             if stall:
-                await asyncio.sleep(60)
+                # Let the first source time out, then expire the total deadline on fallback.
+                deadline = timeouts[-1] if len(streams) == 1 else timeouts[0]
+                deadline.reschedule(asyncio.get_running_loop().time())
+                await asyncio.Future()
             yield b" " * self.limit
             yield b"x"
             pytest.fail("Metadata discovery must stop consuming the oversized body")
@@ -187,4 +204,5 @@ async def test_stream_is_closed_at_size_limit_or_total_deadline(stall: bool) -> 
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
         assert await latest_client_version(http) is None
-    assert streams and all(stream.closed for stream in streams)
+    assert len(streams) == 2
+    assert all(stream.closed for stream in streams)
