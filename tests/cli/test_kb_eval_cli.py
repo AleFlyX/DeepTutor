@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from rich.console import Console
 from typer.testing import CliRunner
 
 from deeptutor.services.rag.eval import EvalReport, QueryEvaluation, evaluate_hits
@@ -34,6 +35,7 @@ def eval_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace
 
     manager = SimpleNamespace(base_dir=base_dir, list_knowledge_bases=lambda: ["kb1"])
     monkeypatch.setattr(kb_module, "_get_kb_manager", lambda: manager)
+    monkeypatch.setattr(kb_module, "console", Console(width=180))
     monkeypatch.setattr(binding_module, "resolve_bound_provider", lambda *_args: "llamaindex")
 
     calls: list[dict[str, Any]] = []
@@ -372,10 +374,7 @@ def test_eval_diff_rejects_reports_at_different_k(tmp_path: Path) -> None:
     assert "different k" in result.output
 
 
-def test_eval_prints_case_ids_and_queries_literally(
-    eval_env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("COLUMNS", "180")
+def test_eval_prints_case_ids_and_queries_literally(eval_env: SimpleNamespace) -> None:
     row = {"id": "[b]q[/b]", "query": "Why [/INST]?", "gold": [GOLD]}
     eval_env.set_path.write_text(json.dumps(row) + "\n", encoding="utf-8")
 
@@ -383,4 +382,4 @@ def test_eval_prints_case_ids_and_queries_literally(
 
     assert result.exit_code == 0, result.output
     assert "[b]q[/b]" in result.stdout
-    assert "[/INST]" in result.stdout
+    assert "Why [/INST]?" in result.stdout
