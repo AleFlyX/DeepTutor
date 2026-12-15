@@ -9,8 +9,16 @@ import pytest
 from deeptutor.capabilities.mastery.history import project_mastery_replay
 from deeptutor.capabilities.mastery.memory import MasteryContextBuilder, _plan_tokens
 from deeptutor.services.llm.image_replay import deduplicate_user_images
+from deeptutor.services.session import context_builder
 from deeptutor.services.session.context_builder import _count_model_context_tokens
 from deeptutor.services.session.model_history import replay_history
+
+
+@pytest.fixture(autouse=True)
+def _stable_token_encoding(monkeypatch):
+    """Keep one encoding for each history accounting test."""
+    encoding = context_builder.get_local_encoding()
+    monkeypatch.setattr(context_builder, "get_local_encoding", lambda: encoding)
 
 
 def _routed_rows():

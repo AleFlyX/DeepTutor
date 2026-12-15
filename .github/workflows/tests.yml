@@ -20,6 +20,7 @@ on:
       - "web/**"
       - "packages/chat-engine/**"
       - "apps/desktop/**"
+      - "scripts/report_pytest_coverage.py"
       - ".github/workflows/tests.yml"
   pull_request:
     branches:
@@ -37,6 +38,7 @@ on:
       - "web/**"
       - "packages/chat-engine/**"
       - "apps/desktop/**"
+      - "scripts/report_pytest_coverage.py"
       - ".github/workflows/tests.yml"
 
 # A new push supersedes every earlier run for the same PR/branch. Without this,
@@ -376,12 +378,25 @@ jobs:
           cp tests/fixtures/ci_model_catalog.json data/user/settings/model_catalog.json
 
       - name: Run Python tests
+        id: pytest
         run: |
           echo "🧪 Running Python tests on Python ${{ matrix.python-version }}"
-          pytest -q --durations=25 tests deeptutor/learning/tests
+          pytest -q --durations=25 --junitxml="$RUNNER_TEMP/linux-pytest.xml" tests deeptutor/learning/tests
         env:
           PYTHONPATH: ${{ github.workspace }}
           DEEPTUTOR_TEST_REDIS_URL: redis://127.0.0.1:6379/0
+
+      - name: Record Python test coverage
+        if: ${{ !cancelled() && (steps.pytest.outcome == 'success' || steps.pytest.outcome == 'failure') }}
+        env:
+          PYTEST_OUTCOME: ${{ steps.pytest.outcome }}
+        run: |
+          report="$RUNNER_TEMP/linux-pytest.xml"
+          if [[ ! -f "$report" && "$PYTEST_OUTCOME" == 'failure' ]]; then
+            echo "pytest exited before producing a JUnit report"
+            exit 0
+          fi
+          python scripts/report_pytest_coverage.py "$report"
 
   # Surface full-suite failures without adding a Windows run to every PR (#2354).
   python-tests-windows:

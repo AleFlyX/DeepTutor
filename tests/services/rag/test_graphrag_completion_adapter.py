@@ -18,6 +18,8 @@ from deeptutor.services.rag.pipelines.graphrag.errors import (
     GraphRagUnsupportedProviderError,
 )
 
+pytestmark = pytest.mark.usefixtures("restore_cwd_after_graphrag")
+
 
 class _Cfg:
     def __init__(
