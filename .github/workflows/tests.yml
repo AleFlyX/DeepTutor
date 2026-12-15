@@ -25,6 +25,7 @@ on:
       - main
       - dev
       - preview
+      - "ci/fork-python-ab-base"
     paths:
       - "deeptutor/**"
       - "deeptutor_cli/**"
