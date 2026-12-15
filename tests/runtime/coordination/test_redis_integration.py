@@ -81,8 +81,13 @@ async def coordinator():
         pytest.skip("DEEPTUTOR_TEST_REDIS_URL is not configured")
     prefix = f"deeptutor-test-{uuid.uuid4().hex}"
     instance = RedisCoordinator(url, key_prefix=prefix, lease_ttl_seconds=10)
-    if not await instance.health():
-        pytest.skip("test Redis is unavailable")
+    try:
+        healthy = await asyncio.wait_for(instance.health(), timeout=5)
+    except TimeoutError:
+        healthy = False
+    if not healthy:
+        await instance.close()
+        pytest.fail("Redis configured by DEEPTUTOR_TEST_REDIS_URL failed its 5-second PING check")
     try:
         yield instance
     finally:

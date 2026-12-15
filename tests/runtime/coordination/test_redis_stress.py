@@ -33,8 +33,13 @@ async def test_four_workers_complete_one_thousand_turns_without_conflicts(tmp_pa
         )
         for _ in range(4)
     ]
-    if not await coordinators[0].health():
-        pytest.skip("test Redis is unavailable")
+    try:
+        healthy = await asyncio.wait_for(coordinators[0].health(), timeout=5)
+    except TimeoutError:
+        healthy = False
+    if not healthy:
+        await asyncio.gather(*(coordinator.close() for coordinator in coordinators))
+        pytest.fail("Redis configured by DEEPTUTOR_TEST_REDIS_URL failed its 5-second PING check")
 
     database_path = tmp_path / "stress.sqlite3"
     stores = [SQLiteSessionStore(database_path) for _ in range(4)]
