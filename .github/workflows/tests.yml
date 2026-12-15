@@ -1,4 +1,5 @@
 name: Tests
+# Run this comparison on an isolated branch in the fork.
 
 on:
   workflow_dispatch:
