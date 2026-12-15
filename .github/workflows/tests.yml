@@ -71,10 +71,34 @@ jobs:
         run: npm ci && npm run check && npm test
 
   chat-engine:
-    name: Experimental TypeScript Chat Engine
+    name: Lint and Experimental TypeScript Chat Engine
     runs-on: ubuntu-24.04
+    outputs:
+      lint-result: ${{ steps.lint.outcome }}
+      chat-result: ${{ steps.chat_validation.outcome }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        id: python
+        continue-on-error: true
+        with:
+          python-version: "3.11"
+      - name: Run lint, format, and dependency checks
+        id: lint
+        if: steps.python.outcome == 'success'
+        # Run the chat checks even if lint fails. The final step enforces lint.
+        continue-on-error: true
+        shell: bash
+        run: |
+          lint_env="$RUNNER_TEMP/deeptutor-lint"
+          python -m venv "$lint_env"
+          export PATH="$lint_env/bin:$PATH"
+          python -m pip install --upgrade pip
+          python -m pip install ruff==0.16.0 import-linter==2.11
+          ruff check .
+          ruff format --check .
+          lint-imports
+          python scripts/check_architecture.py
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -83,11 +107,15 @@ jobs:
       - name: Check scheduler contracts and dependency boundaries
         working-directory: packages/chat-engine
         run: npm ci && npm test
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
       - name: Install compatibility adapters
-        run: pip install -r requirements/full.txt -r requirements/partners.txt pytest pytest-asyncio
+        env:
+          PYTHON_SETUP_RESULT: ${{ steps.python.outcome }}
+        run: |
+          if [ "$PYTHON_SETUP_RESULT" != success ]; then
+            echo '::error::Python 3.11 setup is required for the compatibility tests.'
+            exit 1
+          fi
+          pip install -r requirements/full.txt -r requirements/partners.txt pytest pytest-asyncio
       - name: Create synthetic model configuration
         run: |
           mkdir -p data/user/settings
@@ -110,40 +138,21 @@ jobs:
             tests/runtime/coordination/test_event_notifications.py \
             tests/app/test_turn_application_service.py
       - name: Exercise native model, history, tool boundaries and lazy API admission
+        id: chat_validation
         env:
           PYTHONPATH: ${{ github.workspace }}
         run: |
           pytest -q tests/runtime/test_native_engine.py \
             tests/api/test_router_loader.py
-
-  lint:
-    name: Lint and Format
-    runs-on: ubuntu-24.04
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install lint tools
+      - name: Require successful lint checks
+        if: ${{ !cancelled() }}
+        env:
+          LINT_RESULT: ${{ steps.lint.outcome }}
         run: |
-          python -m pip install --upgrade pip
-          pip install ruff==0.16.0 import-linter==2.11
-
-      - name: Run Ruff lint
-        run: ruff check .
-
-      - name: Run Ruff format check
-        run: ruff format --check .
-
-      - name: Enforce dependency boundaries
-        run: |
-          lint-imports
-          python scripts/check_architecture.py
+          if [ "$LINT_RESULT" != success ]; then
+            echo '::error::Lint, format, or dependency checks did not pass.'
+            exit 1
+          fi
 
   web-tests:
     name: Web Node Tests
@@ -510,7 +519,7 @@ jobs:
   test-summary:
     name: Test Summary
     runs-on: ubuntu-24.04
-    needs: [desktop, chat-engine, lint, web-tests, multi-worker-web, import-check, python-tests, video-lesson-sandbox]
+    needs: [desktop, chat-engine, web-tests, multi-worker-web, import-check, python-tests, video-lesson-sandbox]
     if: always()
 
     steps:
@@ -521,9 +530,9 @@ jobs:
           echo "| Check | Status |" >> $GITHUB_STEP_SUMMARY
           echo "|-------|--------|" >> $GITHUB_STEP_SUMMARY
           echo "| Desktop shell | ${{ needs.desktop.result == 'success' && '✅ Passed' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| TypeScript chat engine | ${{ needs.chat-engine.result == 'success' && '✅ Passed' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| TypeScript chat engine | ${{ needs.chat-engine.outputs.chat-result == 'success' && '✅ Passed' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Video lesson isolation | ${{ needs.video-lesson-sandbox.result == 'success' && '✅ Passed' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Lint and format | ${{ needs.lint.result == 'success' && '✅ Passed' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Lint and format | ${{ needs.chat-engine.outputs.lint-result == 'success' && '✅ Passed' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Web node tests | ${{ needs.web-tests.result == 'success' && '✅ Passed' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Four-worker browser acceptance | ${{ needs.multi-worker-web.result == 'success' && '✅ Passed' || needs.multi-worker-web.result == 'skipped' && '⏭️ Fixture not configured' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Import/lazy/worker check (macOS/Windows 3.14) | ${{ needs.import-check.result == 'success' && '✅ Passed' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
@@ -534,7 +543,6 @@ jobs:
           needs.video-lesson-sandbox.result != 'success' ||
           needs.desktop.result != 'success' ||
           needs.chat-engine.result != 'success' ||
-          needs.lint.result != 'success' ||
           needs.web-tests.result != 'success' ||
           (needs.multi-worker-web.result != 'success' && needs.multi-worker-web.result != 'skipped') ||
           needs.import-check.result != 'success' ||
