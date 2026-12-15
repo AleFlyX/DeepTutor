@@ -353,7 +353,7 @@ jobs:
       - name: Install Python test dependencies
         run: |
           pip install -r requirements/partners.txt
-          pip install pytest pytest-asyncio pytest-timeout
+          pip install pytest pytest-asyncio pytest-timeout pytest-xdist==3.9.0
 
       - name: Install optional fastapi-guard
         run: pip install -r requirements/guard.txt
@@ -379,9 +379,30 @@ jobs:
 
       - name: Run Python tests
         id: pytest
+        shell: bash
         run: |
           echo "🧪 Running Python tests on Python ${{ matrix.python-version }}"
-          pytest -q --durations=25 --junitxml="$RUNNER_TEMP/linux-pytest.xml" tests deeptutor/learning/tests
+          # Preserve the default tokenizer cache before isolating worker temporary files.
+          if [[ ! -v TIKTOKEN_CACHE_DIR && ! -v DATA_GYM_CACHE_DIR ]]; then
+            tokenizer_temp="$(python -c 'import tempfile; print(tempfile.gettempdir())')"
+            export TIKTOKEN_CACHE_DIR="$tokenizer_temp/data-gym-cache"
+          fi
+          test_root="$(mktemp -d "$RUNNER_TEMP/python-tests.XXXXXX")"
+          for node in controller gw0 gw1; do
+            settings="$test_root/$node/runtime/data/user/settings"
+            mkdir -p "$settings" "$test_root/$node/tmp"
+            cp data/user/settings/main.yaml data/user/settings/model_catalog.json "$settings/"
+          done
+          export DEEPTUTOR_HOME="$test_root/controller/runtime"
+          export TMPDIR="$test_root/controller/tmp"
+          export TMP="$TMPDIR" TEMP="$TMPDIR"
+
+          worker_options=(--dist loadfile --max-worker-restart=0)
+          for node in gw0 gw1; do
+            node_root="$test_root/$node"
+            worker_options+=(--tx "popen//env:DEEPTUTOR_HOME=$node_root/runtime//env:TMPDIR=$node_root/tmp//env:TMP=$node_root/tmp//env:TEMP=$node_root/tmp")
+          done
+          pytest -q "${worker_options[@]}" --durations=25 --junitxml="$RUNNER_TEMP/linux-pytest.xml" tests deeptutor/learning/tests
         env:
           PYTHONPATH: ${{ github.workspace }}
           DEEPTUTOR_TEST_REDIS_URL: redis://127.0.0.1:6379/0
