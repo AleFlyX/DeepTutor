@@ -25,6 +25,7 @@ on:
       - main
       - dev
       - preview
+      - "ci/fork-2728-replay-base"
     paths:
       - "deeptutor/**"
       - "deeptutor_cli/**"
