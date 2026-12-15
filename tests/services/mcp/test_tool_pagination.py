@@ -7,7 +7,6 @@ from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import threading
-import time
 from typing import Any
 
 import pytest
@@ -36,6 +35,7 @@ class _PagedServer:
         self.mode = "paged"
         self.cursors: list[str | None] = []
         self.slow_page_started = threading.Event()
+        self.release_slow_page = threading.Event()
         state = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -96,7 +96,7 @@ class _PagedServer:
                         response["result"] = {"tools": [], "nextCursor": "opaque:+/="}
                     elif state.mode == "slow":
                         state.slow_page_started.set()
-                        time.sleep(3)
+                        state.release_slow_page.wait(timeout=3)
                         response["result"] = {"tools": [_tool("later")]}
                     elif cursor == "opaque:+/=":
                         response["result"] = {"tools": [], "nextCursor": "last"}
@@ -129,6 +129,7 @@ class _PagedServer:
 
     def close(self) -> None:
         """Stop the fixture listener after the SDK has closed its transports."""
+        self.release_slow_page.set()
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(timeout=5)

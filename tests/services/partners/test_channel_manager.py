@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import suppress
+from functools import partial
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 
 from deeptutor.partners.bus.events import OutboundMessage
+from deeptutor.partners.channels import manager as channel_manager
 from deeptutor.partners.channels.manager import ChannelManager
 from deeptutor.partners.config.schema import ChannelsConfig
 
@@ -289,10 +291,18 @@ async def _dispatch_many(
     return channel
 
 
+@pytest.fixture
+def without_retry_backoff(monkeypatch):
+    monkeypatch.setattr(
+        channel_manager,
+        "send_with_retry",
+        partial(channel_manager.send_with_retry, retry_delays=(0, 0, 0)),
+    )
+
+
 class TestSendRetry:
     @pytest.mark.asyncio
-    async def test_send_retries_on_failure_then_succeeds(self, monkeypatch):
-        monkeypatch.setattr("deeptutor.partners.channels.manager._SEND_RETRY_DELAYS", (0, 0, 0))
+    async def test_send_retries_on_failure_then_succeeds(self, without_retry_backoff):
         msg = OutboundMessage(channel="zulip", chat_id="1", content="hi")
         channel = _DummyChannel()
         channel.send.side_effect = [RuntimeError("boom"), None]
@@ -303,8 +313,7 @@ class TestSendRetry:
         assert channel.send.await_count == 2
 
     @pytest.mark.asyncio
-    async def test_send_gives_up_after_max_retries(self, monkeypatch):
-        monkeypatch.setattr("deeptutor.partners.channels.manager._SEND_RETRY_DELAYS", (0, 0, 0))
+    async def test_send_gives_up_after_max_retries(self, without_retry_backoff):
         msg = OutboundMessage(channel="zulip", chat_id="1", content="hi")
         channel = _DummyChannel()
         channel.send.side_effect = RuntimeError("boom")
@@ -355,8 +364,7 @@ class TestDispatchTimeoutSemantics:
         channel.send.assert_awaited_once_with(msg)
 
     @pytest.mark.asyncio
-    async def test_channel_send_timeout_is_retried_by_dispatcher(self, monkeypatch):
-        monkeypatch.setattr("deeptutor.partners.channels.manager._SEND_RETRY_DELAYS", (0, 0, 0))
+    async def test_channel_send_timeout_is_retried_by_dispatcher(self, without_retry_backoff):
         msg = OutboundMessage(channel="zulip", chat_id="1", content="hi")
         channel = _DummyChannel()
         channel.send.side_effect = [asyncio.TimeoutError(), None]
@@ -369,8 +377,7 @@ class TestDispatchTimeoutSemantics:
         channel.send.assert_awaited_with(msg)
 
     @pytest.mark.asyncio
-    async def test_channel_send_timeout_exhausts_retries(self, monkeypatch):
-        monkeypatch.setattr("deeptutor.partners.channels.manager._SEND_RETRY_DELAYS", (0, 0, 0))
+    async def test_channel_send_timeout_exhausts_retries(self, without_retry_backoff):
         msg = OutboundMessage(channel="zulip", chat_id="1", content="hi")
         channel = _DummyChannel()
         channel.send.side_effect = asyncio.TimeoutError
