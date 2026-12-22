@@ -34,7 +34,6 @@
     "sync:logo": "node ./scripts/sync-logo-assets.mjs"
   },
   "dependencies": {
-    "@assistant-ui/generative-ui": "0.0.16",
     "@blocknote/core": "0.56.0",
     "@blocknote/react": "0.56.0",
     "@recogito/text-annotator": "4.2.5",

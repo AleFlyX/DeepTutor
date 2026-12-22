@@ -12,6 +12,27 @@ vi.mock("@/components/Mermaid", () => ({
 }));
 
 describe("declarative rich chat content", () => {
+  it("renders basic layout and text from the host component registry", () => {
+    render(<RichContentRenderer payload={{
+      _type: "Card", title: "Concepts",
+      children: [{ _type: "Row", children: [
+        { _type: "Col", children: [
+          { _type: "Header", text: "Example" },
+          { _type: "Text", value: "<b>Literal text</b>" },
+          { _type: "Divider" },
+          { _type: "Caption", value: "A caption" },
+        ] },
+        { _type: "Table", columns: [{ label: "Name" }], rows: [["CLI"]] },
+      ] }],
+    }} />);
+    expect(screen.getByRole("heading", { name: "Concepts" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Example" })).toBeVisible();
+    expect(screen.getByText("<b>Literal text</b>")).toBeVisible();
+    expect(screen.getByRole("separator")).toBeVisible();
+    expect(screen.getByText("A caption")).toBeVisible();
+    expect(screen.getByRole("columnheader", { name: "Name" })).toHaveAttribute("scope", "col");
+  });
+
   it("composes native text, semantic metrics and a table", () => {
     render(<RichContentRenderer payload={{
       _type: "Card",

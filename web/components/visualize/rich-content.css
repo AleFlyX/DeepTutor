@@ -6,29 +6,29 @@
   min-width: 0;
 }
 
-.dt-rich-content [data-aui="card"],
-.dt-rich-content [data-aui="col"] {
+.dt-rich-content [data-rich-component="card"],
+.dt-rich-content [data-rich-component="col"] {
   display: flex;
   flex-direction: column;
   gap: 0.875rem;
   min-width: 0;
 }
 
-.dt-rich-content [data-aui="card"] {
+.dt-rich-content [data-rich-component="card"] {
   padding: 1rem;
   border: 1px solid var(--border);
   border-radius: 0.875rem;
   background: var(--card);
 }
 
-.dt-rich-content > [data-aui="card"] {
+.dt-rich-content > [data-rich-component="card"] {
   border: 0;
   padding: 0;
   background: transparent;
 }
 
-.dt-rich-content [data-aui="card-title"],
-.dt-rich-content [data-aui="header"] {
+.dt-rich-content [data-rich-component="card-title"],
+.dt-rich-content [data-rich-component="header"] {
   font-size: 1.05rem;
   font-weight: 650;
   margin: 0;
@@ -36,32 +36,33 @@
   overflow-wrap: anywhere;
 }
 
-.dt-rich-content [data-aui="row"] {
+.dt-rich-content [data-rich-component="row"] {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 0.875rem;
 }
 
-.dt-rich-content [data-aui="row"] > * {
+.dt-rich-content [data-rich-component="row"] > * {
   min-width: 0;
   flex: 1 1 auto;
 }
 
-.dt-rich-content [data-aui="text"],
-.dt-rich-content [data-aui="caption"],
-.dt-rich-content [data-aui="card-title"] {
+.dt-rich-content [data-rich-component="text"],
+.dt-rich-content [data-rich-component="caption"],
+.dt-rich-content [data-rich-component="card-title"] {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  margin: 0;
 }
 
-.dt-rich-content [data-aui="caption"] {
+.dt-rich-content [data-rich-component="caption"] {
   font-size: 0.85rem;
   margin: 0;
   color: var(--muted-foreground);
 }
 
-.dt-rich-content [data-aui="divider"] {
+.dt-rich-content [data-rich-component="divider"] {
   border: 0;
   height: 1px;
   background: var(--border);
@@ -180,7 +181,7 @@
   font-weight: 550;
 }
 
-.dt-rich-content [data-aui="table"] {
+.dt-rich-content [data-rich-component="table"] {
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
@@ -188,14 +189,14 @@
   font-size: 0.875rem;
 }
 
-.dt-rich-content [data-aui="table"] :is(td, th) {
+.dt-rich-content [data-rich-component="table"] :is(td, th) {
   padding: 0.6rem 0.4rem;
   border-bottom: 1px solid var(--border);
   text-align: start;
   vertical-align: top;
 }
 
-.dt-rich-content [data-aui="table"] th {
+.dt-rich-content [data-rich-component="table"] th {
   font-weight: 600;
   color: var(--muted-foreground);
 }

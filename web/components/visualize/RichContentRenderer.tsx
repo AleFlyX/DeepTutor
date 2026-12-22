@@ -1,16 +1,11 @@
 "use client";
 
 import {
-  defaultGenerativeUILibrary,
-  renderGenerativeUI,
-  type GenerativeUILibrary,
-} from "@assistant-ui/generative-ui/react";
-import {
   Activity, BookOpen, ChartNoAxesColumn, Check, ChevronRight, Clock,
   Code2, Database, Gauge, Heart, Layers, Lightbulb, Repeat2,
   ShieldCheck, Target, Users, Wallet,
 } from "lucide-react";
-import { useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useId, useMemo, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { Mermaid } from "@/components/Mermaid";
@@ -156,69 +151,63 @@ function Flow(flow: z.infer<typeof flowProps>) {
   return <Mermaid chart={chart} className="dt-rich-flow" />;
 }
 
-const base = defaultGenerativeUILibrary;
+// Each registered component validates and renders its own props. Every node is
+// checked before React mounts the tree, including imported historical content.
+function component<S extends z.ZodType>(
+  schema: S,
+  render: (props: z.infer<S>, children: ReactNode) => ReactElement,
+) {
+  return (props: unknown, children?: ReactNode): ReactElement | null => {
+    const parsed = schema.safeParse(props);
+    return parsed.success ? render(parsed.data, children) : null;
+  };
+}
 
-// Reuse the standalone assistant-ui primitives with a narrower prop schema.
-// The custom entries are ordinary React render functions, so no new chat
-// runtime, action registry or assistant-ui compiler is required.
 const library = {
-  Card: { ...base.Card, properties: titleProps },
-  Col: { ...base.Col, properties: emptyProps },
-  Row: { ...base.Row, properties: emptyProps },
-  Header: { ...base.Header, properties: headingProps },
-  Text: { ...base.Text, properties: textProps },
-  Caption: { ...base.Caption, properties: textProps },
-  Divider: { ...base.Divider, properties: emptyProps },
-  Table: { ...base.Table, properties: tableProps },
-  Grid: {
-    description: "Responsive grid of content.",
-    properties: gridProps,
-    render: ({ columns, children }: z.infer<typeof gridProps> & { children?: ReactNode }) => (
-      <div className="dt-rich-grid" style={{ "--dt-grid-columns": columns } as CSSProperties}>
-        {children}
-      </div>
-    ),
-  },
-  Badge: {
-    description: "A short label with semantic tone.",
-    properties: badgeProps,
-    render: ({ value, tone = "neutral" }: z.infer<typeof badgeProps>) => (
-      <span className="dt-rich-badge" data-tone={tone}>{value}</span>
-    ),
-  },
-  Metric: {
-    description: "A labeled value, optional icon and explanation.",
-    properties: metricProps,
-    render: (props: z.infer<typeof metricProps>) => <Metric {...props} />,
-  },
-  List: {
-    description: "A bullet list of short explanations.",
-    properties: listProps,
-    render: ({ items }: z.infer<typeof listProps>) => (
-      <ul className="dt-rich-list">
-        {items.map((item, index) => <li key={index}>{item}</li>)}
-      </ul>
-    ),
-  },
-  Steps: {
-    description: "An ordered list of individually expandable steps.",
-    properties: stepsProps,
-    render: (props: z.infer<typeof stepsProps>) => <ExpandableSteps {...props} />,
-  },
-  Flow: {
-    description: "A directed diagram with optional groups.",
-    properties: flowProps,
-    render: (props: z.infer<typeof flowProps>) => <Flow {...props} />,
-  },
-} satisfies GenerativeUILibrary;
+  Card: component(titleProps, ({ title }, children) => (
+    <section data-rich-component="card">
+      {title && <h3 data-rich-component="card-title">{title}</h3>}
+      {children}
+    </section>
+  )),
+  Col: component(emptyProps, (_, children) => <div data-rich-component="col">{children}</div>),
+  Row: component(emptyProps, (_, children) => <div data-rich-component="row">{children}</div>),
+  Header: component(headingProps, ({ text }) => <h3 data-rich-component="header">{text}</h3>),
+  Text: component(textProps, ({ value }) => <p data-rich-component="text">{value}</p>),
+  Caption: component(textProps, ({ value }) => <p data-rich-component="caption">{value}</p>),
+  Divider: component(emptyProps, () => <hr data-rich-component="divider" />),
+  Table: component(tableProps, ({ columns, rows }) => (
+    <table data-rich-component="table">
+      <thead><tr>{columns.map(({ label }, index) => <th key={index} scope="col">{label}</th>)}</tr></thead>
+      <tbody>{rows.map((row, index) => (
+        <tr key={index}>{row.map((value, cell) => <td key={cell}>{value}</td>)}</tr>
+      ))}</tbody>
+    </table>
+  )),
+  Grid: component(gridProps, ({ columns }, children) => (
+    <div className="dt-rich-grid" style={{ "--dt-grid-columns": columns } as CSSProperties}>
+      {children}
+    </div>
+  )),
+  Badge: component(badgeProps, ({ value, tone = "neutral" }) => (
+    <span className="dt-rich-badge" data-tone={tone}>{value}</span>
+  )),
+  Metric: component(metricProps, (props) => <Metric {...props} />),
+  List: component(listProps, ({ items }) => (
+    <ul className="dt-rich-list">
+      {items.map((item, index) => <li key={index}>{item}</li>)}
+    </ul>
+  )),
+  Steps: component(stepsProps, (props) => <ExpandableSteps {...props} />),
+  Flow: component(flowProps, (props) => <Flow {...props} />),
+};
 
 type NodeType = keyof typeof library;
-type RichNode = { _type: NodeType; children?: RichNode[] } & Record<string, unknown>;
 const containers = new Set<NodeType>(["Card", "Col", "Row", "Grid"]);
 
-function parseRichContent(raw: unknown): RichNode | null {
+function parseRichContent(raw: unknown): ReactElement | null {
   let count = 0;
-  const visit = (value: unknown, depth: number): RichNode | null => {
+  const visit = (value: unknown, depth: number): ReactElement | null => {
     if (
       !value ||
       typeof value !== "object" ||
@@ -229,27 +218,23 @@ function parseRichContent(raw: unknown): RichNode | null {
     const { _type, children, ...props } = value as Record<string, unknown>;
     if (typeof _type !== "string" || !Object.hasOwn(library, _type)) return null;
     const type = _type as NodeType;
-    // The third-party renderer normalizes and dispatches a more general UI
-    // language. Pass only canonical, schema-checked nodes into that boundary.
-    const checked = library[type].properties.safeParse(props);
-    if (!checked.success) return null;
+    if (depth === 1 && type !== "Card" && type !== "Col") return null;
     if (containers.has(type)) {
       if (!Array.isArray(children) || !children.length || children.length > (type === "Row" ? 8 : 16)) {
         return null;
       }
-      const parsedChildren: RichNode[] = [];
-      for (const child of children) {
+      const parsedChildren: ReactElement[] = [];
+      for (const [index, child] of children.entries()) {
         const parsed = visit(child, depth + 1);
         if (!parsed) return null;
-        parsedChildren.push(parsed);
+        parsedChildren.push(<Fragment key={index}>{parsed}</Fragment>);
       }
-      return { _type: type, ...checked.data, children: parsedChildren };
+      return library[type](props, parsedChildren);
     }
     if (children !== undefined) return null;
-    return { _type: type, ...checked.data };
+    return library[type](props);
   };
-  const root = visit(raw, 1);
-  return root && (root._type === "Card" || root._type === "Col") ? root : null;
+  return visit(raw, 1);
 }
 
 export default function RichContentRenderer({ payload }: { payload: unknown }) {
@@ -258,5 +243,5 @@ export default function RichContentRenderer({ payload }: { payload: unknown }) {
   if (!parsed) {
     return <p role="alert" className="text-sm text-[var(--destructive)]">{t("Failed to render rich content")}</p>;
   }
-  return <div className="dt-rich-content">{renderGenerativeUI(parsed, library)}</div>;
+  return <div className="dt-rich-content">{parsed}</div>;
 }
