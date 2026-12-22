@@ -74,6 +74,7 @@ export function buildStartTurnInput(input: StartTurnInput): StartTurnCommand {
     content: input.content,
     ...(input.clientSubmissionId ? { client_submission_id: input.clientSubmissionId } : {}),
     capability: input.capability === undefined ? "chat" : input.capability,
+    inline_visualizations: true,
     session_id: input.sessionId ?? null,
     tools: input.tools ?? null,
     knowledge_bases: input.knowledgeBases ?? [],

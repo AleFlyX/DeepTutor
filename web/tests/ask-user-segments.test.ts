@@ -727,3 +727,113 @@ test("private inspection and unsafe preview URLs never become a page", () => {
     assert.ok(segments.every((segment) => segment.kind !== "source_view"));
   }
 });
+
+test("inline visualizations keep prose around cards when streaming and restoring history", () => {
+  const intro = "Adjust the resources below.\n\n";
+  const interpretation = "Compare the result with your budget.";
+  const envelope = {
+    schema_version: "deeptutor.visualization/v1",
+    render_type: "calculator",
+    renderer: {
+      id: "calculator",
+      target: "native",
+      native_renderer: "calculator",
+    },
+    payload: {
+      format: "application/json",
+      data: {
+        sliders: [
+          {
+            label: "CPU",
+            unit: "cores",
+            min: 2,
+            max: 32,
+            step: 2,
+            initial: 8,
+            coefficient: 4,
+          },
+        ],
+        result_label: "Cost",
+        result_prefix: "$",
+        result_suffix: "",
+        base: 0,
+        precision: 2,
+      },
+    },
+    presentation: { title: "CPU cost" },
+  };
+  const card = event("tool_result", {
+    tool: "show_visualization",
+    tool_call_id: "visual-a",
+    assistant_content_offset: intro.length,
+    tool_metadata: { inline_visualization: envelope },
+  });
+  const content = (text: string) =>
+    event("content", { call_kind: "agent_loop_round" }, text);
+  const live = extractMessageSegments(
+    [content(intro), card, card, content(interpretation)],
+    "",
+    {
+      streaming: true,
+    },
+  );
+  const restored = extractMessageSegments([card, card], intro + interpretation);
+  for (const segments of [live, restored]) {
+    assert.deepEqual(
+      segments.map((segment) => segment.kind),
+      ["text", "visualization", "text"],
+    );
+    assert.equal(segments[0].kind === "text" && segments[0].text, intro);
+    assert.equal(
+      segments[1].kind === "visualization" &&
+        segments[1].result.presentation.title,
+      "CPU cost",
+    );
+    assert.equal(
+      segments[2].kind === "text" && segments[2].text,
+      interpretation,
+    );
+  }
+  const unexpected = event("tool_result", {
+    tool: "show_visualization",
+    tool_metadata: {
+      inline_visualization: {
+        ...envelope,
+        renderer: { ...envelope.renderer, target: "iframe" },
+      },
+    },
+  });
+  assert.equal(
+    extractMessageSegments([unexpected]).some(
+      (segment) => segment.kind === "visualization",
+    ),
+    false,
+  );
+});
+
+test("a rich content card retains its place in a restored chat answer", () => {
+  const intro = "Here is the structure.\n\n";
+  const after = "Now consider the next step.";
+  const card = event("tool_result", {
+    tool: "show_visualization",
+    tool_call_id: "rich-card",
+    assistant_content_offset: intro.length,
+    tool_metadata: {
+      inline_visualization: {
+        schema_version: "deeptutor.visualization/v1",
+        render_type: "rich_content",
+        renderer: {
+          id: "rich_content", target: "native", native_renderer: "rich_content",
+        },
+        payload: {
+          format: "application/json",
+          data: { _type: "Card", children: [{ _type: "Text", value: "First" }] },
+        },
+        presentation: { title: "Structure" },
+      },
+    },
+  });
+  const segments = extractMessageSegments([card], intro + after);
+  assert.deepEqual(segments.map(segment => segment.kind), ["text", "visualization", "text"]);
+  assert.equal(segments[1].kind === "visualization" && segments[1].result.render_type, "rich_content");
+});

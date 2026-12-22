@@ -16,6 +16,7 @@ import {
   presentedPagesOfToolResult,
   type PresentedPage,
 } from "@/lib/mastery-source-pages";
+import { readInlineVisualization, type VisualizeCanvasResult } from "@/lib/visualize-types";
 import { shouldAppendEventContent } from "@/lib/stream";
 import { hasRenderableCallTrace } from "@/features/chat/trace/selectors";
 import type { StreamEvent } from "@/features/chat/model/protocol";
@@ -271,6 +272,7 @@ export function extractAskUserPayload(
  */
 export type MessageSegment =
   | { kind: "text"; text: string; key: string }
+  | { kind: "visualization"; result: VisualizeCanvasResult; key: string }
   | {
       kind: "ask_user";
       data: AskUserCardData;
@@ -369,6 +371,7 @@ export function extractMessageSegments(
   // matching card to resolved mode without a second pass.
   const byToolCall = new Map<string, number>();
   const seenAskUserCards = new Set<string>();
+  const seenVisualizations = new Set<string>();
   // Preview cards, by the call they preview, so each successive draft
   // updates its own card in place and the dispatched result later replaces
   // that same segment — the card never unmounts and never duplicates.
@@ -475,6 +478,20 @@ export function extractMessageSegments(
     }
     const meta = (event.metadata ?? {}) as Record<string, unknown>;
     if (event.type === "tool_result") {
+      const visualization = readInlineVisualization(event);
+      if (visualization) {
+        const key = `visualization:${callIdsOf(event)[0] ?? event.seq ?? seq++}`;
+        if (seenVisualizations.has(key)) continue;
+        seenVisualizations.add(key);
+        pendingTextIdx = null;
+        pendingTraceIdx = null;
+        const idx = segments.length;
+        segments.push({ kind: "visualization", result: visualization, key });
+        if (typeof meta.assistant_content_offset === "number") {
+          answerOffsets.set(idx, meta.assistant_content_offset);
+        }
+        continue;
+      }
       const posed = readPosedQuestion(event);
       if (posed) {
         const cardKey = `mastery:${posed.questionId}`;
@@ -839,7 +856,7 @@ function producesCard(event: StreamEvent): boolean {
     return Boolean(meta.ask_user_resolved) || readAskUserDraft(event) !== null;
   }
   if (event.type !== "tool_result") return false;
-  if (readPosedQuestion(event)) return true;
+  if (readPosedQuestion(event) || readInlineVisualization(event)) return true;
   const toolMetadata = meta.tool_metadata;
   const askUser =
     toolMetadata && typeof toolMetadata === "object"

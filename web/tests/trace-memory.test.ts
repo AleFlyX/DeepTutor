@@ -242,3 +242,31 @@ test("nothing is compacted on the strength of a message with no turn", () => {
     "skip",
   );
 });
+
+test("inline visualization cards retain their offset under a full trace byte budget", () => {
+  const intro = "Explore this model.\n\n";
+  const card = event("tool_result", "", {
+    tool_metadata: {
+      inline_visualization: { schema_version: "deeptutor.visualization/v1" },
+    },
+  });
+  const settled = settleMessageTrace(
+    [
+      event("content", intro, { call_kind: "agent_loop_round" }),
+      card,
+      event("content", "Now compare.", { call_kind: "agent_loop_round" }),
+      ...Array.from({ length: 12 }, () =>
+        event("tool_result", "x".repeat(15_000)),
+      ),
+      event("done"),
+    ],
+    "turn-viz",
+  );
+  const restored = settled.events.find(
+    (item) =>
+      (item.metadata.tool_metadata as Record<string, unknown> | undefined)
+        ?.inline_visualization,
+  );
+  assert.ok(restored);
+  assert.equal(restored.metadata.assistant_content_offset, intro.length);
+});

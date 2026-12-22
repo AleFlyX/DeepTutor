@@ -1,4 +1,5 @@
 import type { StreamEvent } from "@/features/chat/model/protocol";
+import { toolResultPayload } from "@/lib/tool-event";
 import { shouldAppendEventContent } from "@/lib/stream";
 
 export const MAX_PREVIEW_EVENTS = 200;
@@ -21,14 +22,12 @@ function metadata(event: StreamEvent): Record<string, unknown> {
 }
 
 /**
- * Whether this event posed or resolved a card — a question either way.
- *
- * Both channels count: the generic `ask_user` card and the mastery course's
- * own question card. A card is the one row a settled message cannot render
- * without, so dropping one from a preview leaves the learner looking at a
- * question that is no longer there.
+ * Whether the event carries an interactive card that the message body
+ * needs to render, even after the full trace has been compacted.
  */
-const CARD_METADATA_KEYS = ["ask_user", "mastery_question"] as const;
+const CARD_METADATA_KEYS = [
+  "ask_user", "mastery_question", "inline_visualization",
+] as const;
 
 function carriesCard(event: StreamEvent): boolean {
   const meta = metadata(event);
@@ -115,13 +114,18 @@ export function compactTracePreview(
     selectedIndices.add(index);
   }
   const selected = semantic.filter((_, index) => selectedIndices.has(index));
-  const result: StreamEvent[] = [];
+  const ranked = selected
+    .map((event, index) => ({ event, index }))
+    .sort((a, b) =>
+      Number(isCritical(b.event)) - Number(isCritical(a.event)) || b.index - a.index,
+    );
+  const kept = new Map<number, StreamEvent>();
   let usedBytes = 0;
-  for (const source of selected) {
+  for (const { event: source, index } of ranked) {
     const event = boundLegacyPayload(source);
     let size = utf8Encoder.encode(JSON.stringify(event)).length;
-    if (result.length > 0 && usedBytes + size > maxBytes) continue;
-    if (result.length === 0 && size > maxBytes) {
+    if (kept.size > 0 && usedBytes + size > maxBytes) continue;
+    if (kept.size === 0 && size > maxBytes) {
       const bounded = {
         type: event.type,
         source: "",
@@ -135,13 +139,17 @@ export function compactTracePreview(
         _truncated: true,
       };
       size = utf8Encoder.encode(JSON.stringify(bounded)).length;
-      result.push(bounded as StreamEvent);
+      kept.set(index, bounded as StreamEvent);
       usedBytes += size;
       continue;
     }
-    result.push(event);
+    kept.set(index, event);
     usedBytes += size;
   }
+  const result = selected.flatMap((_, index) => {
+    const event = kept.get(index);
+    return event ? [event] : [];
+  });
   if (!result.some((event) => TERMINAL_TYPES.has(String(event.type ?? "")))) {
     const terminal = [...events]
       .reverse()
@@ -185,8 +193,9 @@ export function settleMessageTrace(
       return event;
     }
     if (
-      event.type === "progress" &&
-      meta.ask_user_resolved &&
+      ((event.type === "progress" && meta.ask_user_resolved) ||
+        (event.type === "tool_result" &&
+          toolResultPayload(meta, "inline_visualization"))) &&
       meta.assistant_content_offset === undefined
     ) {
       return {

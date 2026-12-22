@@ -226,6 +226,10 @@ const VisualizationViewer = dynamic(
   () => import("@/components/visualize/VisualizationViewer"),
   { ssr: false },
 );
+const InlineVisualizationCard = dynamic(
+  () => import("@/components/visualize/VisualizationViewer").then((module) => module.InlineVisualizationCard),
+  { ssr: false },
+);
 const VideoLessonViewer = dynamic(
   () => import("@/components/video-lesson/VideoLessonViewer"),
   { ssr: false },
@@ -515,7 +519,7 @@ function buildMessageBlocks(
     }
   };
   segments.forEach((segment, index) => {
-    if (segment.kind === "mastery_question") preserveTeachingBefore(index);
+    if (segment.kind === "mastery_question" || segment.kind === "visualization") preserveTeachingBefore(index);
   });
   // Keep Mastery teaching/feedback visible before an assessment arrives and
   // when a turn ends with bookkeeping without posing an assessment at all.
@@ -531,6 +535,7 @@ function buildMessageBlocks(
     if (
       (segment.kind === "ask_user" && !segment.data.resolved) ||
       segment.kind === "mastery_question" ||
+      segment.kind === "visualization" ||
       // A presented lesson page is part of the lesson, not working-out.
       segment.kind === "source_view" ||
       // The learner's own words are conversation, not working-out to fold.
@@ -1182,6 +1187,8 @@ export const AssistantMessage = memo(function AssistantMessage({
               <div key={block.key}>
                 {renderMasteryCard(block.segment.question)}
               </div>
+            ) : block.segment.kind === "visualization" ? (
+              <InlineVisualizationCard key={block.key} result={block.segment.result} />
             ) : block.segment.kind === "source_view" ? (
               <MasterySourcePages key={block.key} pages={block.segment.pages} />
             ) : block.segment.kind === "ask_user" ? (
