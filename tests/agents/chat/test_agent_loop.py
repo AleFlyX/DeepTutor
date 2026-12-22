@@ -1398,6 +1398,7 @@ async def test_rich_content_card_streams_in_chat_and_answer_continues(monkeypatc
     assert definition["parameters"]["properties"]["payload"]["type"] == "object"
     assert "rich_content" in str(first_request["messages"])
     assert "concept grids" in str(first_request["messages"])
+    assert "two or three visual blocks" in str(first_request["messages"])
     if consult_skill:
         assert "read_skill" in {tool["function"]["name"] for tool in first_request["tools"]}
         assert "Select the form for the task" in str(client.calls[1]["messages"])

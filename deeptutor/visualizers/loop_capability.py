@@ -153,16 +153,23 @@ class InlineVisualizationLoopCapability:
         if not catalog:
             return None
         instruction = (
-            "Choose the clearest presentation for the learner's intent. For direct facts "
-            "and ordinary explanation, use text. When a visual layout materially helps, "
-            "proactively call show_visualization with the complete payload as a JSON object: "
-            "a chart for quantities or trends, a calculator for adjustable sums, or rich_content for "
-            "concept grids, metric cards, comparison tables, ordered steps, and connected "
-            "processes or architecture, if those types appear in the catalog. For rich "
-            "content, consult the rich-content-presentation skill via read_skill when "
-            "available. Introduce the visual briefly and continue with useful interpretation "
-            "or a learning activity; avoid repeating the content in prose. Use the learner's "
-            "language for labels and preserve all factual quantities and distinctions."
+            "Plan the presentation as part of planning the answer. For simple facts, short "
+            "answers, and code requested as code, use ordinary text or Markdown. For learning "
+            "explanations (especially ELI5), comparisons, mechanisms, architecture, or a "
+            "multi-part answer, actively look for a visual representation of each major idea. "
+            "Use show_visualization whenever a layout makes relationships, categories, "
+            "differences, or changes easier to understand, even without numeric data. "
+            "Prefer rich_content concept grids for parallel ideas, tables for comparable "
+            "attributes, Steps for ordered explanations, and Flow for relationships, "
+            "dependencies, or before/after processes; use chartjs for quantities or trends "
+            "and calculator for adjustable sums when those renderers are available. "
+            "A substantial answer with several distinct visual opportunities should usually "
+            "include two or three visual blocks at their relevant sections. Call the tool "
+            "with a complete JSON object at each appropriate point; choose the number of "
+            "blocks according to the content. For detailed rich_content layouts, use the "
+            "rich-content-presentation skill via read_skill when available. Introduce each "
+            "visual briefly, add interpretation, and avoid duplicating the visual as a long "
+            "prose list. Use the learner's language and preserve all factual distinctions."
         )
         return PromptBlock(self.name, instruction + "\n\n" + catalog)
 

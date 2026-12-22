@@ -22,7 +22,11 @@ The catalog defines the exact component contract. Pass a single JSON object dire
 | Ordered process with additional explanation | Steps with one title and description per item; optionally set expanded to the index of the initially opened step |
 | Connected algorithm, process or layered architecture | Flow with explicit direction, nodes, edges and optional named groups; two Flow blocks can compare before and after |
 
-Prefer one coherent card with several components instead of many disconnected decorations. Use two or three columns for comparable items and provide short, readable labels. A Metric value may be a short concept name (e.g. DAU / MAU), not just a number. Choose tones according to meaning, not numeric signs. Avoid inventing data, status or conclusions.
+For a long learning explanation, plan the presentation at the level of major ideas. A comparison table, a relationship diagram and a process comparison can belong to different sections of the same answer. Use a separate show_visualization call at each relevant section (normally two or three when the answer has multiple distinct visual opportunities). Keep each block coherent. Simple facts and brief answers work well as text. Use two or three columns for comparable items and provide short, readable labels. A Metric value may be a short concept name (e.g. DAU / MAU), not just a number. Choose tones according to meaning, not numeric signs. Avoid inventing data, status or conclusions.
+
+For example, in an ELI5 explanation of why products expose a CLI, a Grid or Table can explain API, CLI, MCP, Skill and GUI, a Flow can show how an agent reaches the underlying service through these interfaces, and two labeled Flow diagrams can compare a traditional chat answer with tool-assisted execution. Place each visual next to its explanation. These structures work without invented statistics.
+
+In a Flow, use distinct IDs for every node and group (for example, `service` and `group_service`). Each edge must reference existing node IDs, and each node's optional group must reference an existing group ID.
 
 ## Example
 For the tool title "Network reliability", use a single rich_content payload like:
