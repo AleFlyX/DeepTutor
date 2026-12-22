@@ -276,9 +276,9 @@ def _stamp_content_offset(
     tool call and card would pile up at one end and the reload would not
     resemble what the reader watched.
 
-    Three kinds of event carry the mark: a resolved ``ask_user`` card, the
-    start of a tool call, and a message the learner sent mid-turn that the
-    turn read. All are rendered between runs of answer text.
+    The mark is attached to tool calls, resolved ``ask_user`` cards, inline
+    visualization results and messages read from the learner mid-turn.
+    All are rendered between runs of answer text.
 
     ``assistant_content`` may be a callable: building the answer so far is a
     join and a cleanup pass over every segment, and every streamed event comes
@@ -287,14 +287,25 @@ def _stamp_content_offset(
     metadata = payload_event.get("metadata")
     if not isinstance(metadata, dict):
         return
+    tool_metadata = metadata.get("tool_metadata")
+    inline_visualization = (
+        payload_event.get("type") == StreamEventType.TOOL_RESULT.value
+        and isinstance(tool_metadata, dict)
+        and isinstance(tool_metadata.get("inline_visualization"), dict)
+    )
     anchors_layout = (
-        bool(metadata.get("ask_user_resolved"))
+        inline_visualization
+        or bool(metadata.get("ask_user_resolved"))
         or metadata.get("trace_kind") == "user_input"
         or payload_event.get("type") == StreamEventType.TOOL_CALL.value
     )
     if anchors_layout and "assistant_content_offset" not in metadata:
         content = assistant_content() if callable(assistant_content) else assistant_content
-        metadata["assistant_content_offset"] = len(content)
+        metadata["assistant_content_offset"] = (
+            len(content.encode("utf-16-le", errors="surrogatepass")) // 2
+            if inline_visualization
+            else len(content)
+        )
 
 
 def _clip_text(value: str, limit: int = 4000) -> str:

@@ -174,6 +174,8 @@ class TurnRequest(BaseModel):
     # can then distinguish its own persisted row from identical text sent in
     # another tab without relying on clocks or stale transcript baselines.
     client_submission_id: str | None = Field(default=None, min_length=1, max_length=100)
+    # Opt in only from clients that render inline visualization cards.
+    inline_visualizations: bool = False
     capability: str | None = "chat"
     session_id: str | None = None
     tools: list[str] | None = None

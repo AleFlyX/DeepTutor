@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from deeptutor.core.context import UnifiedContext
@@ -18,15 +19,27 @@ from .protocol import (
 )
 from .registry import VisualizerRegistry, get_visualizer_registry
 
+INLINE_VISUALIZER_IDS = frozenset({"chartjs", "calculator", "rich_content"})
+INLINE_VISUALIZATION_KEY = "inline_visualization"
+MAX_INLINE_VISUALIZATIONS = 4
+MAX_INLINE_ENVELOPE_BYTES = 12 * 1024
+
 
 class SubmitVisualizationTool(BaseTool):
-    """The only commit point from the chat loop into the canvas protocol."""
+    """Commit a validated visualization envelope to the canvas."""
+
+    inline = False
 
     def get_definition(self) -> ToolDefinition:
         return ToolDefinition(
-            name="submit_visualization",
+            name="show_visualization" if self.inline else "submit_visualization",
             description=(
-                "Validate and submit one complete visualization to DeepTutor's canvas. "
+                "Show a structured card, explanatory diagram, chart or interactive calculator "
+                "within the chat answer when it makes the explanation easier to understand. "
+                "Choose an available native visualizer and supply its complete payload. "
+                "Continue the explanation after the card. Repair validation errors before retrying."
+                if self.inline
+                else "Validate and submit one complete visualization to DeepTutor's canvas. "
                 "Call this after choosing an installed visualizer and generating its exact "
                 "payload. If validation fails, repair the payload and call again."
             ),
@@ -41,11 +54,15 @@ class SubmitVisualizationTool(BaseTool):
                 ),
                 ToolParameter(
                     name="payload",
-                    type="string",
+                    type="object" if self.inline else "string",
                     description=(
-                        "Complete raw payload in the selected type's declared format. "
+                        "Complete JSON object in the selected type's declared schema. "
+                        "Supply the object directly as the tool argument."
+                        if self.inline
+                        else "Complete raw payload in the selected type's declared format. "
                         "Do not wrap it in Markdown fences."
                     ),
+                    sensitive=self.inline,
                 ),
                 ToolParameter(name="title", type="string", description="Short title."),
                 ToolParameter(
@@ -70,6 +87,28 @@ class SubmitVisualizationTool(BaseTool):
             registry = get_visualizer_registry()
 
         visualizer_id = str(kwargs.get("visualizer") or "").strip().lower()
+        if self.inline:
+            if not context.metadata.get("inline_visualizations"):
+                return ToolResult(content="Inline visualizations are unavailable.", success=False)
+            if visualizer_id not in INLINE_VISUALIZER_IDS:
+                available = ", ".join(
+                    item.manifest.id
+                    for item in registry.agentic()
+                    if item.manifest.id in INLINE_VISUALIZER_IDS
+                )
+                return ToolResult(
+                    content=(
+                        f"Choose an available native inline visualizer: {available}"
+                        if available
+                        else "No native inline visualizers are available."
+                    ),
+                    success=False,
+                )
+            if (
+                context.extension(INLINE_VISUALIZATION_KEY).get("count", 0)
+                >= MAX_INLINE_VISUALIZATIONS
+            ):
+                return ToolResult(content="Inline visualization limit reached.", success=False)
         requested = (
             str(
                 kwargs.get("_requested_visualizer")
@@ -89,13 +128,27 @@ class SubmitVisualizationTool(BaseTool):
             )
         plugin = registry.get(visualizer_id)
         if plugin is None or not plugin.manifest.agentic:
-            available = ", ".join(item.manifest.id for item in registry.agentic())
+            available = ", ".join(
+                item.manifest.id
+                for item in registry.agentic()
+                if not self.inline or item.manifest.id in INLINE_VISUALIZER_IDS
+            )
             return ToolResult(
                 content=f"Visualizer '{visualizer_id}' is unavailable. Available: {available}",
                 success=False,
             )
 
-        ok, data, error = plugin.validate_payload(str(kwargs.get("payload") or ""))
+        payload = kwargs.get("payload")
+        if self.inline and isinstance(payload, dict):
+            try:
+                payload = json.dumps(
+                    payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+                )
+            except (TypeError, ValueError, RecursionError):
+                return ToolResult(
+                    content="The visualization payload must be valid JSON.", success=False
+                )
+        ok, data, error = plugin.validate_payload(str(payload or ""))
         if not ok:
             return ToolResult(
                 content=(
@@ -131,7 +184,24 @@ class SubmitVisualizationTool(BaseTool):
             ),
             fallback={"renderer": "svg"} if visualizer_id != "svg" else {},
         )
-        context.metadata[VISUALIZATION_RESULT_KEY] = envelope.model_dump(mode="json")
+        data = envelope.model_dump(mode="json")
+        if self.inline:
+            try:
+                size = len(json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8"))
+            except (ValueError, UnicodeError):
+                return ToolResult(content="Inline payload must contain valid JSON.", success=False)
+            if size > MAX_INLINE_ENVELOPE_BYTES:
+                return ToolResult(
+                    content="Inline visualization is too large. Simplify the payload and retry.",
+                    success=False,
+                )
+            state = context.extension(INLINE_VISUALIZATION_KEY)
+            state["count"] = state.get("count", 0) + 1
+            return ToolResult(
+                content=f"Visualization accepted: {envelope.presentation.title}. Continue the answer.",
+                metadata={INLINE_VISUALIZATION_KEY: data},
+            )
+        context.metadata[VISUALIZATION_RESULT_KEY] = data
         return ToolResult(
             content=(
                 f"Visualization accepted as {visualizer_id}. The canvas payload is committed."
@@ -145,6 +215,12 @@ class SubmitVisualizationTool(BaseTool):
         )
 
 
-VISUALIZER_TOOL_TYPES: tuple[type[BaseTool], ...] = (SubmitVisualizationTool,)
+class ShowVisualizationTool(SubmitVisualizationTool):
+    """Render a native card and let the ordinary chat loop continue."""
 
-__all__ = ["SubmitVisualizationTool", "VISUALIZER_TOOL_TYPES"]
+    inline = True
+
+
+VISUALIZER_TOOL_TYPES: tuple[type[BaseTool], ...] = (SubmitVisualizationTool, ShowVisualizationTool)
+
+__all__ = ["ShowVisualizationTool", "SubmitVisualizationTool", "VISUALIZER_TOOL_TYPES"]

@@ -1314,6 +1314,107 @@ async def test_tool_round_then_finish(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("consult_skill", [False, True])
+async def test_rich_content_card_streams_in_chat_and_answer_continues(monkeypatch, consult_skill):
+    from deeptutor.services.skill.runtime import skill_context
+
+    active_skills, skills_manifest = skill_context()
+    assert "rich-content-presentation" in skills_manifest
+    assert "rich-content-presentation" not in active_skills
+    payload = {
+        "_type": "Card",
+        "children": [
+            {
+                "_type": "Metric",
+                "label": "Availability",
+                "value": "99.9%",
+                "tone": "positive",
+            }
+        ],
+    }
+    client = _ScriptedChatClient(
+        [
+            *(
+                [
+                    [
+                        _llm_chunk(
+                            tool_calls=[
+                                {
+                                    "id": "load-rich-content-skill",
+                                    "name": "read_skill",
+                                    "arguments": json.dumps({"name": "rich-content-presentation"}),
+                                }
+                            ]
+                        )
+                    ]
+                ]
+                if consult_skill
+                else []
+            ),
+            [
+                _llm_chunk(content="Here are the key indicators."),
+                _llm_chunk(
+                    tool_calls=[
+                        {
+                            "id": "rich-content-card",
+                            "name": "show_visualization",
+                            "arguments": json.dumps(
+                                {
+                                    "visualizer": "rich_content",
+                                    "payload": payload,
+                                    "title": "Reliability",
+                                    "description": "Key system indicators",
+                                    "alt_text": "Availability is 99.9%",
+                                }
+                            ),
+                        }
+                    ]
+                ),
+            ],
+            [_llm_chunk(content="Compare this value with your reliability target.")],
+        ]
+    )
+    pipeline = AgenticChatPipeline(language="en")
+    monkeypatch.setattr(pipeline, "_build_openai_client", lambda: client)
+    context = UnifiedContext(
+        session_id="rich-content-session",
+        active_capability="chat",
+        user_message="Compare the reliability indicators.",
+        enabled_tools=[],
+        active_skills_context=active_skills,
+        skills_manifest=skills_manifest,
+        metadata={"inline_visualizations": True},
+    )
+    events = await _run(pipeline, context)
+
+    assert client.call_count == 2 + int(consult_skill)
+    first_request = client.calls[0]
+    assert "show_visualization" in {tool["function"]["name"] for tool in first_request["tools"]}
+    definition = next(
+        tool["function"]
+        for tool in first_request["tools"]
+        if tool["function"]["name"] == "show_visualization"
+    )
+    assert definition["parameters"]["properties"]["payload"]["type"] == "object"
+    assert "rich_content" in str(first_request["messages"])
+    assert "concept grids" in str(first_request["messages"])
+    if consult_skill:
+        assert "read_skill" in {tool["function"]["name"] for tool in first_request["tools"]}
+        assert "Select the form for the task" in str(client.calls[1]["messages"])
+    cards = [
+        event.metadata["tool_metadata"]["inline_visualization"]
+        for event in events
+        if event.type == StreamEventType.TOOL_RESULT
+        and "inline_visualization" in event.metadata.get("tool_metadata", {})
+    ]
+    assert len(cards) == 1
+    assert cards[0]["payload"]["data"] == payload
+    assert "Compare this value" in _answer_text(events)
+    assert "Here are the key indicators." in _answer_text(events)
+    assert _result(events).metadata["tool_steps"] == 1 + int(consult_skill)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("thinking", [True, False])
 async def test_reasoning_less_tool_rounds_send_back_declared_empty_reasoning(
     monkeypatch: pytest.MonkeyPatch, thinking: bool

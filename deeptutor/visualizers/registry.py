@@ -125,15 +125,23 @@ class VisualizerRegistry:
             raise VisualizerStoreError("visualizer asset not found")
         return self.store.asset_path(visualizer_id, relative_path)
 
-    def prompt_catalog(self, requested: str = "auto") -> str:
+    def prompt_catalog(
+        self,
+        requested: str = "auto",
+        *,
+        allowed_ids: frozenset[str] | None = None,
+        include_general_rules: bool = True,
+    ) -> str:
         plugins = self.agentic()
         if requested != "auto":
             selected = self.get(requested)
             if selected is None or not selected.manifest.agentic:
                 raise VisualizerStoreError(f"visualizer is unavailable: {requested}")
             plugins = [selected]
+        if allowed_ids is not None:
+            plugins = [plugin for plugin in plugins if plugin.manifest.id in allowed_ids]
         blocks: list[str] = []
-        if any(plugin.origin != "user" for plugin in plugins):
+        if include_general_rules and any(plugin.origin != "user" for plugin in plugins):
             # Stated once rather than repeated inside every built-in type's
             # Rules, so the catalog does not carry N copies of the same text.
             blocks.append(f"General rules for every built-in type:\n{GENERAL_VISUALIZER_RULES}")

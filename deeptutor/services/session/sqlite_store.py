@@ -2715,9 +2715,8 @@ class SQLiteSessionStore:
         ).fetchone()
         # Preview queries stay bounded even for a very long agentic turn. The
         # critical query reserves older terminal/result/card state; the
-        # semantic query fills the remaining tail with tool activity. Both card
-        # channels are named: the generic ask_user one and the mastery course's
-        # own question card, which a settled message cannot render without.
+        # semantic query fills the remaining tail with tool activity. Cards
+        # have priority because the settled message renders them in its body.
         columns = "turn_id, seq, type, source, stage, content, metadata_json, timestamp"
         cards = """
             json_extract(metadata_json, '$.ask_user') IS NOT NULL
@@ -2725,6 +2724,7 @@ class SQLiteSessionStore:
             OR json_extract(metadata_json, '$.tool_metadata.ask_user') IS NOT NULL
             OR json_extract(metadata_json, '$.mastery_question') IS NOT NULL
             OR json_extract(metadata_json, '$.tool_metadata.mastery_question') IS NOT NULL
+            OR json_extract(metadata_json, '$.tool_metadata.inline_visualization') IS NOT NULL
             OR json_extract(metadata_json, '$.trace_kind') = 'user_input'
         """
         conditions = (

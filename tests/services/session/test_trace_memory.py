@@ -301,3 +301,63 @@ def test_pocketbase_trace_uses_server_side_pagination(monkeypatch) -> None:
     assert page["next_seq"] == 150
     assert page["complete"] is False
     assert full_event_reads == 0
+
+
+def test_inline_visualization_survives_sqlite_and_pocketbase_preview_tail() -> None:
+    card = {
+        "tool": "show_visualization",
+        "assistant_content_offset": 12,
+        "tool_metadata": {"inline_visualization": {"schema_version": "deeptutor.visualization/v1"}},
+    }
+    rows = [
+        SimpleNamespace(
+            turn_id="turn-1",
+            seq=seq,
+            type="tool_result" if seq == 1 else "content",
+            source="chat",
+            stage="responding",
+            content="",
+            metadata_json=card if seq == 1 else {},
+            event_timestamp=float(seq),
+        )
+        for seq in range(1, MAX_TRACE_PREVIEW_EVENTS + 10)
+    ]
+    with sqlite3.connect(":memory:") as conn:
+        conn.row_factory = sqlite3.Row
+        conn.execute(
+            "CREATE TABLE turn_events (turn_id TEXT, seq INTEGER, type TEXT, "
+            "source TEXT, stage TEXT, content TEXT, metadata_json TEXT, timestamp REAL)"
+        )
+        conn.executemany(
+            "INSERT INTO turn_events VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (
+                    row.turn_id,
+                    row.seq,
+                    row.type,
+                    row.source,
+                    row.stage,
+                    row.content,
+                    json.dumps(row.metadata_json),
+                    row.event_timestamp,
+                )
+                for row in rows
+            ],
+        )
+        store = object.__new__(SQLiteSessionStore)
+        sqlite_preview, _ = store._canonical_trace_preview_sync(conn, "turn-1", "session-1")
+
+    class Collection:
+        def get_list(self, page, per_page, query_params):
+            if "metadata_json.tool_metadata.inline_visualization" in query_params["filter"]:
+                return SimpleNamespace(items=rows[:1], total_items=1)
+            ordered = rows[::-1] if query_params["sort"] == "-seq" else rows
+            return SimpleNamespace(items=ordered[:per_page], total_items=len(rows))
+
+    client = SimpleNamespace(collection=lambda name: Collection())
+    pb_store = object.__new__(PocketBaseSessionStore)
+    pb_preview, _ = pb_store._trace_preview(client, session_id="session-1", turn_id="turn-1")
+
+    for preview in (sqlite_preview, pb_preview):
+        assert [event["seq"] for event in preview] == [1]
+        assert preview[0]["metadata"] == card

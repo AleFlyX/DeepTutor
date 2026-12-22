@@ -7,7 +7,9 @@ from typing import Any
 
 from deeptutor.tools.vision.ggb_validator import validate_ggbscript
 
+from .calculator import CalculatorPayload, validate_calculator
 from .protocol import VisualizerManifest, VisualizerPlugin
+from .rich_content import rich_content_schema, validate_rich_content
 
 # Shared by every built-in type. ``VisualizerRegistry.prompt_catalog`` states
 # it once ahead of the per-type rules instead of repeating it inside every
@@ -245,6 +247,58 @@ commas. Choose a chart type that matches the comparison and label every series.
             ),
             origin="core",
             validator=_json_visualization_validator("chartjs"),
+        ),
+        VisualizerPlugin(
+            manifest=VisualizerManifest(
+                id="calculator",
+                display_name="Interactive calculator",
+                description="Explore a weighted sum by changing numeric inputs with sliders.",
+                subjects=["mathematics", "physics", "general"],
+                intents=["calculate", "compare", "explore"],
+                native_renderer="calculator",
+                payload_format="application/json",
+                payload_kind="json",
+                payload_schema=CalculatorPayload.model_json_schema(),
+                language_tag="json",
+                core=True,
+                priority=35,
+                prompt="""
+Use for a result that is a constant plus the sum of each slider value times
+its coefficient (for example, an estimated cost or a weighted grade).
+Provide sensible units, aligned initial values and a meaningful range.
+Return only data matching the schema. Do not generate formula strings or code.
+""",
+            ),
+            origin="core",
+            validator=validate_calculator,
+        ),
+        VisualizerPlugin(
+            manifest=VisualizerManifest(
+                id="rich_content",
+                display_name="Rich content",
+                description="Composable text cards, metric grids, tables, expandable steps and flow diagrams.",
+                subjects=["general"],
+                intents=["structure", "compare", "explain", "summarize"],
+                native_renderer="rich_content",
+                payload_format="application/json",
+                payload_kind="json",
+                payload_schema=rich_content_schema(),
+                language_tag="json",
+                core=True,
+                priority=36,
+                prompt="""
+Return one component tree rooted at Card or Col, using the schema above.
+The tool title appears above the card; usually omit the root Card title.
+Use distinct titles for nested sections when they help.
+Choose metrics, grids, and tables for scannable summaries and comparisons;
+Steps for ordered explanations with details; Flow for connected processes or
+architecture. Compose these with the layout and text components as needed.
+Use meaningful tones (a rising complaint rate is negative), concise labels,
+and no markup, script, links, actions, invented values, or unrelated controls.
+""",
+            ),
+            origin="core",
+            validator=validate_rich_content,
         ),
         VisualizerPlugin(
             manifest=VisualizerManifest(

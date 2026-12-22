@@ -77,3 +77,18 @@ parent.postMessage({
 Core native renderers and bundled optional types use the same versioned canvas
 envelope. Their trusted validators and native React components live in the
 host, while installation state remains per user.
+
+## Inline chat visualizations
+
+Web chat opts into the `show_visualization` tool, which emits the same
+versioned visualization envelope as an inline message card and lets the
+agent continue its answer. The first inline renderers are Chart.js and
+a native slider calculator. The calculator evaluates a constant plus
+the sum of each slider value multiplied by its coefficient. Its payload
+has numeric inputs and bounds, so all calculation happens locally.
+
+The rich_content renderer adds composable, bounded JSON trees for nonnumeric
+summaries and explanations. Its allowlisted components support cards, metric
+grids, tables, expandable steps, and structured flow diagrams. The
+rich-content-presentation skill guides format selection on demand. Text
+properties are content, never a UI program or arbitrary markup.

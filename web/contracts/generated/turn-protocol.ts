@@ -39,6 +39,7 @@ export type FollowupQuestionContext = {
   [k: string]: unknown;
 } | null;
 export type HistoryReferences = string[];
+export type InlineVisualizations = boolean;
 export type KnowledgeBases = string[];
 export type Language = string | null;
 export type ModelId = string;
@@ -298,6 +299,7 @@ export interface StartTurnCommand {
   create_target?: CreateTarget;
   followup_question_context?: FollowupQuestionContext;
   history_references?: HistoryReferences;
+  inline_visualizations?: InlineVisualizations;
   knowledge_bases?: KnowledgeBases;
   language?: Language;
   llm_selection?: LLMSelection | null;

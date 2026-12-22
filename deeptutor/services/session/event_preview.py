@@ -28,12 +28,10 @@ def _metadata(event: dict[str, Any]) -> dict[str, Any]:
     return metadata if isinstance(metadata, dict) else {}
 
 
-#: Tool-metadata keys an interactive card travels under: the generic
-#: ``ask_user`` one and the mastery course's own question card. A card is the
-#: one trace row a settled message cannot be rendered without, so both have to
-#: be named here — a preview that drops one leaves the learner looking at a
-#: question they can no longer answer.
-_CARD_METADATA_KEYS = ("ask_user", "mastery_question")
+#: Tool-metadata keys for interactive cards that remain visible in a settled
+#: message. The preview must retain these even when ordinary trace rows are
+#: omitted.
+_CARD_METADATA_KEYS = ("ask_user", "mastery_question", "inline_visualization")
 
 
 def _carries_card(event: dict[str, Any]) -> bool:

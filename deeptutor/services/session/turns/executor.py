@@ -1099,6 +1099,10 @@ class TurnExecutor:
                     "history_budget": history_result.budget,
                     "reply_language_fixed": bool(payload.get("_reply_language_fixed")),
                     "turn_id": turn_id,
+                    "inline_visualizations": bool(payload.get("inline_visualizations"))
+                    and not workspace_mode
+                    and not side_chat_context
+                    and not payload.get("create_target"),
                     "question_followup_context": followup_question_context or {},
                     "side_chat_context": side_chat_context or {},
                     "notebook_references": notebook_references,

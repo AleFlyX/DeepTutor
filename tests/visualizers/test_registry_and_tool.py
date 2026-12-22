@@ -253,3 +253,46 @@ def test_prompt_catalog_states_the_general_rules_once(tmp_path: Path) -> None:
 
     # A user plugin on its own never carried the built-in rules.
     assert GENERAL_VISUALIZER_RULES not in registry.prompt_catalog("number_line")
+
+
+@pytest.mark.asyncio
+async def test_show_visualization_continues_chat_and_validates_calculator(tmp_path: Path) -> None:
+    from deeptutor.visualizers.loop_capability import InlineVisualizationLoopCapability
+    from deeptutor.visualizers.tool import ShowVisualizationTool
+
+    registry = _registry(tmp_path)
+    context = UnifiedContext(active_capability="chat", metadata={"inline_visualizations": True})
+    extension = InlineVisualizationLoopCapability()
+    assert extension.is_active(context)
+    assert not extension.is_active(UnifiedContext(active_capability="chat"))
+    assert not extension.is_active(
+        UnifiedContext(active_capability="visualize", metadata={"inline_visualizations": True})
+    )
+    tool = ShowVisualizationTool()
+    payload = {
+        "sliders": [
+            {"label": "CPU", "min": 2, "max": 32, "initial": 8, "step": 2, "coefficient": 4}
+        ],
+        "result_label": "Cost",
+    }
+    kwargs = {"_visualize_context": context, "_visualizer_registry": registry}
+    invalid = await tool.execute(
+        **kwargs, visualizer="calculator", payload=json.dumps({**payload, "base": "bad"})
+    )
+    assert not invalid.success
+    disallowed = await tool.execute(**kwargs, visualizer="html", payload="<script>1</script>")
+    assert not disallowed.success
+    accepted = await tool.execute(
+        **kwargs, visualizer="calculator", payload=json.dumps(payload), title="CPU cost"
+    )
+    assert accepted.success
+    assert not accepted.terminate_turn
+    assert VISUALIZATION_RESULT_KEY not in context.metadata
+    envelope = accepted.metadata["inline_visualization"]
+    assert envelope["renderer"]["native_renderer"] == "calculator"
+    assert envelope["payload"]["data"]["sliders"][0]["initial"] == 8
+    assert envelope["payload"]["data"]["precision"] == 2
+    registry.set_enabled("calculator", False)
+    assert not (
+        await tool.execute(**kwargs, visualizer="calculator", payload=json.dumps(payload))
+    ).success

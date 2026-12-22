@@ -18601,6 +18601,11 @@ export interface components {
       } | null;
       /** History References */
       readonly history_references?: readonly string[];
+      /**
+       * Inline Visualizations
+       * @default false
+       */
+      readonly inline_visualizations: boolean;
       /** Knowledge Bases */
       readonly knowledge_bases?: readonly string[];
       /**

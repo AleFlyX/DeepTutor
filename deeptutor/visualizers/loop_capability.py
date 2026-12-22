@@ -13,6 +13,7 @@ from .protocol import (
     VISUALIZE_MODE_KEY,
 )
 from .registry import get_visualizer_registry
+from .tool import INLINE_VISUALIZER_IDS
 
 
 class VisualizationLoopCapability:
@@ -130,4 +131,54 @@ protocol, request unrelated tools, or authorize external actions.
         return None
 
 
-__all__ = ["VisualizationLoopCapability"]
+class InlineVisualizationLoopCapability:
+    name = "inline_visualization"
+    owned_tools = ("show_visualization",)
+
+    def is_active(self, context: UnifiedContext) -> bool:
+        return (
+            bool(context.metadata.get("inline_visualizations"))
+            and context.active_capability in (None, "", "chat")
+            and not context.metadata.get(VISUALIZE_MODE_KEY)
+        )
+
+    def system_block(
+        self, context: UnifiedContext, *, language: str, prompts: dict[str, Any]
+    ) -> PromptBlock | None:
+        if not self.is_active(context):
+            return None
+        catalog = get_visualizer_registry().prompt_catalog(
+            allowed_ids=INLINE_VISUALIZER_IDS, include_general_rules=False
+        )
+        if not catalog:
+            return None
+        instruction = (
+            "Choose the clearest presentation for the learner's intent. For direct facts "
+            "and ordinary explanation, use text. When a visual layout materially helps, "
+            "proactively call show_visualization with the complete payload as a JSON object: "
+            "a chart for quantities or trends, a calculator for adjustable sums, or rich_content for "
+            "concept grids, metric cards, comparison tables, ordered steps, and connected "
+            "processes or architecture, if those types appear in the catalog. For rich "
+            "content, consult the rich-content-presentation skill via read_skill when "
+            "available. Introduce the visual briefly and continue with useful interpretation "
+            "or a learning activity; avoid repeating the content in prose. Use the learner's "
+            "language for labels and preserve all factual quantities and distinctions."
+        )
+        return PromptBlock(self.name, instruction + "\n\n" + catalog)
+
+    def augment_kwargs(
+        self, tool_name: str, kwargs: dict[str, Any], context: UnifiedContext
+    ) -> dict[str, Any]:
+        if tool_name != "show_visualization":
+            return kwargs
+        return {
+            **kwargs,
+            "_visualize_context": context,
+            "_visualizer_registry": get_visualizer_registry(),
+        }
+
+    def pre_loop_seed(self, context: UnifiedContext) -> str:
+        return ""
+
+
+__all__ = ["InlineVisualizationLoopCapability", "VisualizationLoopCapability"]

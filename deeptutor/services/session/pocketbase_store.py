@@ -1415,10 +1415,29 @@ class PocketBaseSessionStore:
             query_params={"filter": f'turn_id="{turn_id}"', "sort": "-seq"},
         )
         rows = list(reversed(self._page_items(page)))
-        events = [self._event_record_to_payload(row, session_id, turn_id) for row in rows]
-        preview, omitted = compact_trace_preview(events)
         total = self._page_total(page)
         last_seq = int(getattr(rows[-1], "seq", 0) or 0) if rows else 0
+        # Recover inline cards that precede the bounded tail of a long reply.
+        # The card count is bounded by the visualization tool.
+        events = [self._event_record_to_payload(row, session_id, turn_id) for row in rows]
+        if rows and total > len(rows):
+            first_seq = int(getattr(rows[0], "seq", 0) or 0)
+            older_cards = pb.collection("turn_events").get_list(
+                1,
+                MAX_TRACE_PREVIEW_EVENTS,
+                query_params={
+                    "filter": (
+                        f'turn_id="{turn_id}" && seq<{first_seq} && type="tool_result"'
+                        " && metadata_json.tool_metadata.inline_visualization != null"
+                    ),
+                    "sort": "seq",
+                },
+            )
+            events = [
+                self._event_record_to_payload(row, session_id, turn_id)
+                for row in self._page_items(older_cards)
+            ] + events
+        preview, omitted = compact_trace_preview(events)
         # The preview is the *tail* of the stream, so its first row is not
         # where the turn began. One extra single-row read gets the real start,
         # without which a turn that thought for a while and then answered in

@@ -1003,6 +1003,11 @@
           "title": "History References",
           "type": "array"
         },
+        "inline_visualizations": {
+          "default": false,
+          "title": "Inline Visualizations",
+          "type": "boolean"
+        },
         "knowledge_bases": {
           "items": {
             "type": "string"
