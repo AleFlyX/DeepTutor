@@ -1,4 +1,6 @@
 import type { MathAnimatorResult } from "@/lib/math-animator-types";
+import { toolResultMetadata } from "@/lib/tool-event";
+import type { StreamEvent } from "@/features/chat/model/protocol";
 import { extractMathAnimatorResult } from "@/lib/math-animator-types";
 
 export type VisualizeTextRenderType =
@@ -6,7 +8,9 @@ export type VisualizeTextRenderType =
   | "chartjs"
   | "mermaid"
   | "mindmap"
-  | "html";
+  | "html"
+  | "calculator"
+  | "rich_content";
 export type VisualizeManimRenderType = "manim_video" | "manim_image";
 export type VisualizeRenderType = string;
 export type VisualizeRenderMode = "auto" | (string & {});
@@ -40,6 +44,8 @@ const VISUALIZE_RENDER_LABELS: Record<string, string> = {
   mermaid: "Mermaid",
   mindmap: "Mind map",
   html: "HTML",
+  calculator: "Interactive calculator",
+  rich_content: "Rich content",
   geogebra: "GeoGebra",
   manim_video: "Animation",
   manim_image: "Storyboard",
@@ -175,6 +181,8 @@ export function extractVisualizeResult(
     renderType === "mindmap" ||
     renderType === "chartjs" ||
     renderType === "html" ||
+    renderType === "calculator" ||
+    renderType === "rich_content" ||
     renderType === "geogebra"
       ? renderType === "mindmap"
         ? "mermaid"
@@ -240,4 +248,111 @@ export function extractVisualizeResult(
       review_notes: String(reviewRaw.review_notes ?? ""),
     },
   };
+}
+
+export interface CalculatorSlider {
+  label: string;
+  unit: string;
+  min: number;
+  max: number;
+  step: number;
+  initial: number;
+  coefficient: number;
+}
+
+export interface CalculatorPayload {
+  sliders: CalculatorSlider[];
+  result_label: string;
+  result_prefix: string;
+  result_suffix: string;
+  base: number;
+  precision: number;
+}
+
+function isBoundedNumber(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    Math.abs(value) <= 1e9
+  );
+}
+
+export function readCalculatorPayload(
+  value: unknown,
+): CalculatorPayload | null {
+  const payload = record(value);
+  if (
+    !Array.isArray(payload.sliders) ||
+    payload.sliders.length < 1 ||
+    payload.sliders.length > 6 ||
+    typeof payload.result_label !== "string" ||
+    typeof payload.result_prefix !== "string" ||
+    typeof payload.result_suffix !== "string" ||
+    !isBoundedNumber(payload.base) ||
+    typeof payload.precision !== "number" ||
+    !Number.isInteger(payload.precision) ||
+    payload.precision < 0 ||
+    payload.precision > 4
+  )
+    return null;
+  for (const raw of payload.sliders) {
+    const slider = record(raw);
+    const { label, unit, min, max, step, initial, coefficient } = slider;
+    if (
+      typeof label !== "string" ||
+      typeof unit !== "string" ||
+      !isBoundedNumber(min) ||
+      !isBoundedNumber(max) ||
+      !isBoundedNumber(step) ||
+      !isBoundedNumber(initial) ||
+      !isBoundedNumber(coefficient) ||
+      step < 1e-6 ||
+      min >= max ||
+      initial < min ||
+      initial > max ||
+      (max - min) / step < 1 ||
+      (max - min) / step > 100_000 ||
+      Math.abs((max - min) / step - Math.round((max - min) / step)) > 1e-7 ||
+      Math.abs((initial - min) / step - Math.round((initial - min) / step)) >
+        1e-7
+    )
+      return null;
+  }
+  return payload as unknown as CalculatorPayload;
+}
+
+/** Only dispatch-validated, native visualization cards can enter chat. */
+export function readInlineVisualization(
+  event: StreamEvent,
+): VisualizeCanvasResult | null {
+  if (
+    event.type !== "tool_result" ||
+    event.metadata?.tool !== "show_visualization"
+  ) return null;
+  const envelope = record(
+    toolResultMetadata(event.metadata)?.inline_visualization,
+  );
+  const renderer = record(envelope.renderer);
+  if (
+    envelope.schema_version !== "deeptutor.visualization/v1" ||
+    (envelope.render_type !== "calculator" &&
+      envelope.render_type !== "chartjs" &&
+      envelope.render_type !== "rich_content") ||
+    renderer.target !== "native" ||
+    renderer.id !== envelope.render_type ||
+    renderer.native_renderer !== envelope.render_type
+  )
+    return null;
+  const result = extractVisualizeResult(envelope);
+  if (!result || isManimResult(result)) return null;
+  if (
+    result.render_type === "calculator" &&
+    !readCalculatorPayload(result.payload.data)
+  )
+    return null;
+  if (result.render_type === "rich_content") {
+    const root = record(result.payload.data);
+    if (root._type !== "Card" && root._type !== "Col") return null;
+  }
+  return result;
 }

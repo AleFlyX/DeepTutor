@@ -15,15 +15,21 @@ import {
 } from "@/lib/theme";
 import {
   isManimResult,
+  readCalculatorPayload,
   type VisualizeCanvasResult,
   type VisualizeResult,
 } from "@/lib/visualize-types";
+import CalculatorRenderer from "./CalculatorRenderer";
 import "./svg-theme.css";
 
 const MathAnimatorViewer = dynamic(
   () => import("@/components/math-animator/MathAnimatorViewer"),
   { ssr: false },
 );
+
+const RichContentRenderer = dynamic(() => import("./RichContentRenderer"), {
+  ssr: false,
+});
 
 const Geogebra = dynamic(() => import("@/components/Geogebra"), {
   ssr: false,
@@ -482,6 +488,13 @@ function CanvasVisualization({ result }: { result: VisualizeCanvasResult }) {
   if (renderer === "chartjs") {
     return <ChartJsRenderer config={result.code.content} />;
   }
+  if (renderer === "calculator") {
+    const payload = readCalculatorPayload(result.payload.data);
+    return payload ? <CalculatorRenderer payload={payload} /> : null;
+  }
+  if (renderer === "rich_content") {
+    return <RichContentRenderer payload={result.payload.data} />;
+  }
   if (renderer === "geogebra") {
     const raw = result.payload.data;
     const payload =
@@ -532,6 +545,31 @@ function visualizationLabel(result: VisualizeCanvasResult): string {
     : result.renderer.id;
 }
 
+export function InlineVisualizationCard({ result }: { result: VisualizeCanvasResult }) {
+  const raw = result.payload.data;
+  const titleIsInContent =
+    result.render_type === "rich_content" &&
+    raw !== null && typeof raw === "object" &&
+    "_type" in raw && raw._type === "Card" &&
+    "title" in raw && raw.title === result.presentation.title;
+  return (
+    <section
+      aria-label={result.presentation.title}
+      className="my-4 space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--background)] p-5"
+    >
+      {result.presentation.title && !titleIsInContent && (
+        <h3 className="font-semibold text-[var(--foreground)]">{result.presentation.title}</h3>
+      )}
+      {result.presentation.description && (
+        <p className="text-sm leading-relaxed text-[var(--muted-foreground)]">
+          {result.presentation.description}
+        </p>
+      )}
+      <CanvasVisualization result={result} />
+    </section>
+  );
+}
+
 export default function VisualizationViewer({
   result,
 }: {
@@ -570,7 +608,8 @@ export default function VisualizationViewer({
   // sandboxed iframe also doesn't behave well inside a re-rendered modal.
   const supportsFullscreen =
     result.renderer.target !== "iframe" &&
-    result.renderer.native_renderer !== "html";
+    result.renderer.native_renderer !== "html" &&
+    result.renderer.native_renderer !== "calculator";
 
   const handleCopy = async () => {
     try {

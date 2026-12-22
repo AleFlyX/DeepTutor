@@ -1,0 +1,326 @@
+.dt-rich-content {
+  container-type: inline-size;
+  color: var(--foreground);
+  line-height: 1.55;
+  font-size: 0.9375rem;
+  min-width: 0;
+}
+
+.dt-rich-content [data-aui="card"],
+.dt-rich-content [data-aui="col"] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  min-width: 0;
+}
+
+.dt-rich-content [data-aui="card"] {
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.875rem;
+  background: var(--card);
+}
+
+.dt-rich-content > [data-aui="card"] {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.dt-rich-content [data-aui="card-title"],
+.dt-rich-content [data-aui="header"] {
+  font-size: 1.05rem;
+  font-weight: 650;
+  margin: 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.dt-rich-content [data-aui="row"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.875rem;
+}
+
+.dt-rich-content [data-aui="row"] > * {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.dt-rich-content [data-aui="text"],
+.dt-rich-content [data-aui="caption"],
+.dt-rich-content [data-aui="card-title"] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dt-rich-content [data-aui="caption"] {
+  font-size: 0.85rem;
+  margin: 0;
+  color: var(--muted-foreground);
+}
+
+.dt-rich-content [data-aui="divider"] {
+  border: 0;
+  height: 1px;
+  background: var(--border);
+  margin: 0.125rem 0;
+}
+
+.dt-rich-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--dt-grid-columns, 2), minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.dt-rich-grid > * {
+  min-width: 0;
+}
+
+@container (max-width: 600px) {
+  .dt-rich-grid {
+    grid-template-columns: repeat(min(2, var(--dt-grid-columns, 2)), minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 380px) {
+  .dt-rich-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.dt-rich-metric,
+.dt-rich-badge {
+  --rich-tone: var(--foreground);
+  --rich-accent: var(--primary);
+}
+
+.dt-rich-content [data-tone="positive"] {
+  --rich-tone: var(--success);
+  --rich-accent: var(--success);
+}
+
+.dt-rich-content [data-tone="negative"] {
+  --rich-tone: var(--destructive);
+  --rich-accent: var(--destructive);
+}
+
+.dt-rich-content [data-tone="warning"] {
+  --rich-tone: var(--warning, #a16207);
+  --rich-accent: var(--warning, #a16207);
+}
+
+.dt-rich-content [data-tone="info"] {
+  --rich-accent: var(--info);
+}
+
+.dt-rich-metric {
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 0.9rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  background: color-mix(in srgb, var(--card) 80%, var(--muted));
+  overflow-wrap: anywhere;
+}
+
+.dt-rich-metric-icon {
+  width: 1.2rem;
+  height: 1.2rem;
+  color: var(--rich-accent);
+  margin-bottom: 0.3rem;
+}
+
+/* Icons distinguish categories independently of actual metric status. */
+.dt-rich-metric[data-tone="neutral"] :is([data-icon="users"], [data-icon="gauge"], [data-icon="book"]) {
+  color: var(--info);
+}
+.dt-rich-metric[data-tone="neutral"] :is([data-icon="repeat"], [data-icon="wallet"], [data-icon="shield"], [data-icon="check"]) {
+  color: var(--success);
+}
+.dt-rich-metric[data-tone="neutral"] [data-icon="target"] {
+  color: var(--warning);
+}
+.dt-rich-metric[data-tone="neutral"] [data-icon="heart"] {
+  color: var(--destructive);
+}
+
+.dt-rich-metric-label {
+  color: var(--muted-foreground);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.dt-rich-metric-value {
+  font-size: clamp(1.15rem, 3cqw, 1.75rem);
+  line-height: 1.22;
+  font-weight: 650;
+  color: var(--rich-tone);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+}
+
+.dt-rich-metric-description {
+  margin: 0.2rem 0 0;
+  color: var(--muted-foreground);
+  font-size: 0.85rem;
+}
+
+.dt-rich-badge {
+  align-self: flex-start;
+  border: 1px solid color-mix(in srgb, var(--rich-accent) 28%, var(--border));
+  border-radius: 9999px;
+  color: var(--rich-accent);
+  background: color-mix(in srgb, var(--rich-accent) 9%, var(--card));
+  padding: 0.1rem 0.55rem;
+  line-height: 1.6;
+  font-size: 0.75rem;
+  font-weight: 550;
+}
+
+.dt-rich-content [data-aui="table"] {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+}
+
+.dt-rich-content [data-aui="table"] :is(td, th) {
+  padding: 0.6rem 0.4rem;
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.dt-rich-content [data-aui="table"] th {
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+.dt-rich-list {
+  margin: 0;
+  padding-inline-start: 1.3rem;
+  list-style: disc;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  overflow-wrap: anywhere;
+}
+
+.dt-rich-steps {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 0;
+  margin: 0;
+}
+
+.dt-rich-step {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--card);
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.dt-rich-step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  width: 1px;
+  height: 0.875rem;
+  background: var(--border);
+  left: 1.55rem;
+  bottom: -0.875rem;
+}
+
+.dt-rich-step[data-open="true"] {
+  border-color: color-mix(in srgb, var(--primary) 50%, var(--border));
+  background: color-mix(in srgb, var(--primary) 5%, var(--card));
+}
+
+.dt-rich-step-button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 0.75rem;
+  text-align: start;
+  padding: 0.65rem 0.8rem;
+  min-width: 0;
+  border-radius: inherit;
+  color: var(--foreground);
+}
+
+.dt-rich-step-button:hover {
+  background: color-mix(in srgb, var(--muted) 70%, transparent);
+}
+
+.dt-rich-step-number {
+  display: grid;
+  place-items: center;
+  flex: 0 0 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+  color: var(--muted-foreground);
+  background: var(--muted);
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.dt-rich-step[data-open="true"] .dt-rich-step-number {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.dt-rich-step-title {
+  flex: 1;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.dt-rich-step-chevron {
+  height: 1rem;
+  width: 1rem;
+  flex: none;
+  color: var(--muted-foreground);
+  transition: transform 150ms ease;
+}
+
+.dt-rich-step[data-open="true"] .dt-rich-step-chevron {
+  transform: rotate(90deg);
+}
+
+.dt-rich-step-description {
+  margin: 0 0.9rem 0.9rem 3.15rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.dt-rich-content .dt-rich-positive :is(rect, polygon, path),
+.dt-rich-content .dt-rich-positive > rect {
+  stroke: var(--success) !important;
+  fill: var(--success-surface) !important;
+}
+
+.dt-rich-content .dt-rich-negative :is(rect, polygon, path),
+.dt-rich-content .dt-rich-negative > rect {
+  stroke: var(--destructive) !important;
+  fill: color-mix(in srgb, var(--destructive) 12%, var(--card)) !important;
+}
+
+.dt-rich-content .dt-rich-info :is(rect, polygon, path),
+.dt-rich-content .dt-rich-info > rect {
+  stroke: var(--info) !important;
+  fill: var(--info-surface) !important;
+}
+
+.dt-rich-content .dt-rich-warning :is(rect, polygon, path),
+.dt-rich-content .dt-rich-warning > rect {
+  stroke: var(--warning, #a16207) !important;
+}
