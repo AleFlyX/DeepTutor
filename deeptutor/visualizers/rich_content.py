@@ -137,6 +137,45 @@ class Steps(Component):
         return self
 
 
+class Quiz(Component):
+    kind: Literal["Quiz"] = Field(alias="_type")
+    question: TextValue
+    options: list[Title] = Field(min_length=2, max_length=6)
+    correct_index: int = Field(ge=0)
+    explanation: TextValue
+
+    @model_validator(mode="after")
+    def validate_options(self) -> Quiz:
+        if len(set(self.options)) != len(self.options) or self.correct_index >= len(self.options):
+            raise ValueError("quiz options must be distinct and correct_index must name an option")
+        return self
+
+
+class ConfigurationField(Component):
+    id: Identifier
+    label: Title
+    options: list[Title] = Field(min_length=2, max_length=8)
+    initial: int = Field(default=0, ge=0)
+
+    @model_validator(mode="after")
+    def validate_options(self) -> ConfigurationField:
+        if len(set(self.options)) != len(self.options) or self.initial >= len(self.options):
+            raise ValueError("field options must be distinct and initial must name an option")
+        return self
+
+
+class Configurator(Component):
+    kind: Literal["Configurator"] = Field(alias="_type")
+    title: Title
+    fields: list[ConfigurationField] = Field(min_length=1, max_length=8)
+
+    @model_validator(mode="after")
+    def validate_fields(self) -> Configurator:
+        if len({field.id for field in self.fields}) != len(self.fields):
+            raise ValueError("configuration field IDs must be unique")
+        return self
+
+
 class FlowNode(Component):
     id: Identifier
     label: Title
@@ -197,6 +236,8 @@ Node = TypeAliasType(
         | List
         | Divider
         | Steps
+        | Quiz
+        | Configurator
         | Flow,
         Field(discriminator="kind"),
     ],

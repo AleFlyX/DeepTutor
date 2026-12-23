@@ -150,7 +150,7 @@ class VisualizerRegistry:
             schema = ""
             if manifest.payload_schema:
                 schema = "\nPayload JSON Schema:\n" + json.dumps(
-                    manifest.payload_schema, ensure_ascii=False, indent=2
+                    manifest.payload_schema, ensure_ascii=False, separators=(",", ":")
                 )
             blocks.append(
                 f"### {manifest.id} — {manifest.display_name}\n"

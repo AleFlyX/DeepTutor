@@ -70,6 +70,22 @@ const stepsProps = z.strictObject({
   expanded: z.number().int().min(0).optional(),
 }).refine(({ items, expanded }) => expanded === undefined || expanded < items.length);
 const flowId = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,31}$/);
+const quizProps = z.strictObject({
+  question: prose,
+  options: z.array(label).min(2).max(6),
+  correct_index: z.number().int().min(0),
+  explanation: prose,
+}).refine(({ options, correct_index }) => new Set(options).size === options.length && correct_index < options.length);
+const configurationField = z.strictObject({
+  id: flowId,
+  label,
+  options: z.array(label).min(2).max(8),
+  initial: z.number().int().min(0).default(0),
+}).refine(({ options, initial }) => new Set(options).size === options.length && initial < options.length);
+const configuratorProps = z.strictObject({
+  title: label,
+  fields: z.array(configurationField).min(1).max(8),
+}).refine(({ fields }) => new Set(fields.map((field) => field.id)).size === fields.length);
 const flowProps = z.strictObject({
   direction: z.enum(["TB", "LR"]),
   nodes: z.array(z.strictObject({
@@ -151,6 +167,77 @@ function Flow(flow: z.infer<typeof flowProps>) {
   return <Mermaid chart={chart} className="dt-rich-flow" />;
 }
 
+function Quiz({ question, options, correct_index, explanation }: z.infer<typeof quizProps>) {
+  const id = useId();
+  const { t } = useTranslation();
+  const [selected, setSelected] = useState<number | null>(null);
+  const [checked, setChecked] = useState(false);
+  const correct = selected === correct_index;
+  return (
+    <fieldset className="dt-rich-activity dt-rich-quiz">
+      <legend>{question}</legend>
+      <div className="dt-rich-quiz-options">
+        {options.map((option, index) => (
+          <label key={index} className="dt-rich-quiz-option" data-selected={selected === index}>
+            <input
+              type="radio"
+              name={id}
+              checked={selected === index}
+              onChange={() => { setSelected(index); setChecked(false); }}
+            />
+            <span>{option}</span>
+          </label>
+        ))}
+      </div>
+      <button className="dt-rich-activity-button" type="button" disabled={selected === null || checked} onClick={() => setChecked(true)}>
+        {t("Check answer")}
+      </button>
+      {checked && (
+        <div role="status" className="dt-rich-quiz-feedback" data-tone={correct ? "positive" : "negative"}>
+          <strong>{t(correct ? "Correct" : "Incorrect")}</strong>
+          <p>{explanation}</p>
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
+function Configurator({ title, fields }: z.infer<typeof configuratorProps>) {
+  const id = useId();
+  const { t } = useTranslation();
+  const [selected, setSelected] = useState(() => fields.map((field) => field.initial));
+  const configuration = Object.fromEntries(fields.map((field, index) => [field.id, field.options[selected[index]]]));
+  return (
+    <fieldset className="dt-rich-activity dt-rich-configurator">
+      <legend>{title}</legend>
+      <div className="dt-rich-config-fields">
+        {fields.map((field, index) => (
+          <div key={field.id} className="dt-rich-config-field">
+            <label htmlFor={`${id}-${field.id}`}>{field.label}</label>
+            <select
+              id={`${id}-${field.id}`}
+              value={selected[index]}
+              onChange={(event) => {
+                const value = Number(event.target.value);
+                setSelected((previous) => previous.map((item, i) => i === index ? value : item));
+              }}
+            >
+              {field.options.map((option, optionIndex) => <option key={optionIndex} value={optionIndex}>{option}</option>)}
+            </select>
+          </div>
+        ))}
+      </div>
+      <div className="dt-rich-config-preview">
+        <span>{t("Preview")}</span>
+        <pre aria-label={t("Preview")}>{JSON.stringify(configuration, null, 2)}</pre>
+      </div>
+      <button className="dt-rich-activity-button" type="button" onClick={() => setSelected(fields.map((field) => field.initial))}>
+        {t("Reset")}
+      </button>
+    </fieldset>
+  );
+}
+
 // Each registered component validates and renders its own props. Every node is
 // checked before React mounts the tree, including imported historical content.
 function component<S extends z.ZodType>(
@@ -199,6 +286,8 @@ const library = {
     </ul>
   )),
   Steps: component(stepsProps, (props) => <ExpandableSteps {...props} />),
+  Quiz: component(quizProps, (props) => <Quiz {...props} />),
+  Configurator: component(configuratorProps, (props) => <Configurator {...props} />),
   Flow: component(flowProps, (props) => <Flow {...props} />),
 };
 

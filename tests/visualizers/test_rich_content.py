@@ -92,6 +92,35 @@ def test_rich_content_supports_composed_learning_explanations():
     assert data == tree
 
 
+def test_rich_content_validates_interactive_learning_components():
+    quiz = {
+        "_type": "Quiz",
+        "question": "Which interface is terminal-based?",
+        "options": ["GUI", "CLI"],
+        "correct_index": 1,
+        "explanation": "CLI accepts commands in a terminal.",
+    }
+    config = {
+        "_type": "Configurator",
+        "title": "Model settings",
+        "fields": [{"id": "effort", "label": "Reasoning", "options": ["low", "high"]}],
+    }
+    tree = {"_type": "Card", "children": [quiz, config]}
+    schema = rich_content_schema()
+    validator_for(schema)(schema).validate(tree)
+    ok, data, error = _parse(tree)
+    assert ok, error
+    assert data["children"][0] == quiz
+    assert data["children"][1]["fields"][0]["initial"] == 0
+    assert not _parse(_card({**quiz, "correct_index": 2}))[0]
+    assert not _parse(_card({**quiz, "options": ["CLI", "CLI"]}))[0]
+    field = config["fields"][0]
+    assert not _parse(_card({**config, "fields": [field, field]}))[0]
+    assert not _parse(_card({**config, "fields": [{**field, "initial": 2}]}))[0]
+    assert not _parse(_card({**config, "fields": [{**field, "options": ["low", "low"]}]}))[0]
+    assert not _parse(_card({**config, "action": {"tool": "exec"}}))[0]
+
+
 @pytest.mark.parametrize(
     "child",
     [

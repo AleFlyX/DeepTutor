@@ -276,7 +276,7 @@ Return only data matching the schema. Do not generate formula strings or code.
             manifest=VisualizerManifest(
                 id="rich_content",
                 display_name="Rich content",
-                description="Composable text cards, metric grids, tables, expandable steps and flow diagrams.",
+                description="Composable text cards, metric grids, tables, expandable steps, self-check quizzes, parameter configurators and flow diagrams.",
                 subjects=["general"],
                 intents=["structure", "compare", "explain", "summarize"],
                 native_renderer="rich_content",
@@ -292,7 +292,9 @@ The tool title appears above the card; usually omit the root Card title.
 Use distinct titles for nested sections when they help.
 Choose metrics, grids, and tables for scannable summaries and comparisons;
 Steps for ordered explanations with details; Flow for connected processes or
-architecture. Compose these with the layout and text components as needed.
+architecture; Quiz for an ungraded self-check with immediate feedback; Configurator
+to explore a small set of parameters and preview the selected configuration.
+Compose these with the layout and text components as needed.
 Use meaningful tones (a rising complaint rate is negative), concise labels,
 and no markup, script, links, actions, invented values, or unrelated controls.
 """,

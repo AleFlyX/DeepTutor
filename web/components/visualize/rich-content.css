@@ -303,6 +303,122 @@
   font-size: 0.875rem;
 }
 
+.dt-rich-activity {
+  min-width: 0;
+  margin: 0;
+  padding: 1rem;
+  display: grid;
+  gap: 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: 0.875rem;
+  background: var(--card);
+}
+
+.dt-rich-activity legend {
+  max-width: 100%;
+  padding-inline: 0.4rem;
+  font-weight: 650;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.dt-rich-quiz-options,
+.dt-rich-config-fields {
+  display: grid;
+  gap: 0.625rem;
+}
+
+.dt-rich-quiz-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.dt-rich-quiz-option[data-selected="true"] {
+  border-color: var(--primary);
+  background: var(--muted);
+}
+
+.dt-rich-quiz-option input {
+  accent-color: var(--primary);
+  flex-shrink: 0;
+  margin-top: 0.25rem;
+}
+
+.dt-rich-activity-button {
+  justify-self: start;
+  padding: 0.45rem 0.85rem;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  border-radius: 0.6rem;
+  font-size: 0.85rem;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.dt-rich-activity-button:hover:not(:disabled) {
+  background: var(--muted);
+}
+
+.dt-rich-activity-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.dt-rich-quiz-feedback {
+  border-inline-start: 3px solid var(--rich-tone, var(--border));
+  padding: 0.5rem 0.75rem;
+  color: var(--foreground);
+}
+
+.dt-rich-quiz-feedback strong {
+  color: var(--rich-tone, var(--foreground));
+}
+
+.dt-rich-quiz-feedback p {
+  margin: 0.25rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.dt-rich-config-field {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.dt-rich-config-field label,
+.dt-rich-config-preview > span {
+  font-size: 0.85rem;
+  color: var(--muted-foreground);
+}
+
+.dt-rich-config-field select {
+  width: 100%;
+  min-width: 0;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.dt-rich-config-preview pre {
+  margin: 0.35rem 0 0;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: var(--background);
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .dt-rich-content .dt-rich-positive :is(rect, polygon, path),
 .dt-rich-content .dt-rich-positive > rect {
   stroke: var(--success) !important;

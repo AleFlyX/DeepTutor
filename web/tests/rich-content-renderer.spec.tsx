@@ -74,11 +74,49 @@ describe("declarative rich chat content", () => {
     expect(screen.getByText("Second detail")).not.toBeVisible();
   });
 
+  it("checks a practice answer locally and shows an explanation after checking", async () => {
+    render(<RichContentRenderer payload={{ _type: "Card", children: [{
+      _type: "Quiz", question: "Which interface accepts commands?",
+      options: ["GUI", "CLI"], correct_index: 1, explanation: "CLI accepts terminal commands.",
+    }] }} />);
+    const user = userEvent.setup();
+    const check = screen.getByRole("button", { name: "Check answer" });
+    expect(check).toBeDisabled();
+    expect(screen.queryByText("CLI accepts terminal commands.")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "GUI" }));
+    await user.click(check);
+    expect(screen.getByRole("status")).toHaveTextContent("Incorrect");
+    await user.click(screen.getByRole("radio", { name: "CLI" }));
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    await user.click(check);
+    expect(screen.getByRole("status")).toHaveTextContent("Correct");
+    expect(screen.getByText("CLI accepts terminal commands.")).toBeVisible();
+  });
+
+  it("updates and resets a configuration preview locally", async () => {
+    render(<RichContentRenderer payload={{ _type: "Card", children: [{
+      _type: "Configurator", title: "Model parameters", fields: [
+        { id: "effort", label: "Reasoning", options: ["low", "high"] },
+        { id: "mode", label: "Mode", options: ["fast", "accurate"], initial: 1 },
+      ],
+    }] }} />);
+    const user = userEvent.setup();
+    const preview = screen.getByLabelText("Preview");
+    expect(preview).toHaveTextContent('"effort": "low"');
+    expect(preview).toHaveTextContent('"mode": "accurate"');
+    await user.selectOptions(screen.getByRole("combobox", { name: "Reasoning" }), "1");
+    expect(preview).toHaveTextContent('"effort": "high"');
+    await user.click(screen.getByRole("button", { name: "Reset" }));
+    expect(preview).toHaveTextContent('"effort": "low"');
+  });
+
   it.each([
     { _type: "Card", background: "url(https://example.invalid)", children: [{ _type: "Text", value: "test" }] },
     { _type: "Col", children: [{ _type: "Button", label: "Send" }] },
     { _type: "Col", children: [{ _type: "Text", value: "test", _action: { type: "send" } }] },
     { _type: "Col", children: [{ _type: "Flow", direction: "TB", nodes: [{ id: "one", label: "One" }], edges: [{ source: "one", target: "unknown" }] }] },
+    { _type: "Col", children: [{ _type: "Quiz", question: "Question", options: ["A", "B"], correct_index: 2, explanation: "Detail" }] },
+    { _type: "Col", children: [{ _type: "Configurator", title: "Settings", fields: [{ id: "mode", label: "Mode", options: ["A", "B"], initial: 2 }] }] },
   ])("rejects unsupported or unsafe saved component data", (payload) => {
     render(<RichContentRenderer payload={payload} />);
     expect(screen.getByRole("alert")).toHaveTextContent("Failed to render rich content");
