@@ -88,7 +88,16 @@ the sum of each slider value multiplied by its coefficient. Its payload
 has numeric inputs and bounds, so all calculation happens locally.
 
 The rich_content renderer adds composable, bounded JSON trees for nonnumeric
-summaries and explanations. Its allowlisted components support cards, metric
-grids, tables, expandable steps, and structured flow diagrams. The
-rich-content-presentation skill guides format selection on demand. Text
-properties are content, never a UI program or arbitrary markup.
+summaries and explanations. Its native React components support cards, metric
+grids, tables, expandable steps, structured flow diagrams, self-check quizzes
+and parameter configurators. The chat system prompt guides visual selection
+throughout an answer, and the rich-content-presentation skill supplies detailed
+examples on demand. Text properties are content, never a UI program or arbitrary
+markup.
+
+Quiz feedback and configuration previews update locally. In chat, an optional
+`ask_tutor` flag makes a follow-up button available on these components. The host
+uses the learner's current answer or configuration to draft a question in the
+composer, preserving existing draft text. Sending the draft is a normal user
+action, with the existing turn and tool authorization flow. Use the `ask_user`
+tool for an interaction that must pause the active agent turn.

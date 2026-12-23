@@ -711,7 +711,7 @@ export default function ChatWorkspace() {
   // Bridge ref: ``ChatComposer`` writes a prefill function into this on
   // mount; ``ChatMessageList`` reads it via ``handlePrefillComposer`` so an
   // ``AskUserOptions`` chip click can drop text into the composer textarea.
-  const prefillInputRef = useRef<((text: string) => void) | null>(null);
+  const prefillInputRef = useRef<((text: string, append?: boolean) => void) | null>(null);
   const focusComposerRef = useRef<(() => void) | null>(null);
   const handlePrefillComposer = useCallback((text: string) => {
     prefillInputRef.current?.(text);
@@ -748,8 +748,17 @@ export default function ChatWorkspace() {
   // the composer as a prefilled follow-up (user confirms before sending).
   useEffect(() => {
     const onVizPrompt = (e: Event) => {
-      const text = (e as CustomEvent<string>).detail;
-      if (typeof text === "string" && text) handlePrefillComposer(text);
+      const detail: unknown = (e as CustomEvent<unknown>).detail;
+      if (typeof detail === "string" && detail) {
+        handlePrefillComposer(detail);
+      } else if (
+        detail && typeof detail === "object" && "text" in detail &&
+        typeof detail.text === "string" && detail.text &&
+        "append" in detail && detail.append === true
+      ) {
+        prefillInputRef.current?.(detail.text, true);
+        focusComposerRef.current?.();
+      }
     };
     window.addEventListener("dt:visualize-prompt", onVizPrompt);
     return () => window.removeEventListener("dt:visualize-prompt", onVizPrompt);

@@ -110,6 +110,38 @@ describe("declarative rich chat content", () => {
     expect(preview).toHaveTextContent('"effort": "low"');
   });
 
+  it("asks the host to draft a follow-up only on explicit learner interaction", async () => {
+    const onFollowUp = vi.fn();
+    const payload = { _type: "Card", children: [
+      { _type: "Configurator", title: "Settings", ask_tutor: true, fields: [
+        { id: "effort", label: "Reasoning", options: ["low", "high"] },
+      ] },
+      { _type: "Quiz", question: "Which interface accepts commands?", options: ["GUI", "CLI"], correct_index: 1, explanation: "CLI accepts commands.", ask_tutor: true },
+    ] };
+    render(<RichContentRenderer payload={payload} onFollowUp={onFollowUp} />);
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Reasoning" }), "1");
+    await user.click(screen.getByRole("radio", { name: "CLI" }));
+    expect(onFollowUp).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Ask about this" }));
+    expect(onFollowUp).toHaveBeenCalledTimes(1);
+    expect(onFollowUp.mock.calls[0][0]).toContain('"effort": "high"');
+    await user.click(screen.getByRole("button", { name: "Check answer" }));
+    expect(onFollowUp).toHaveBeenCalledTimes(1);
+    await user.click(screen.getAllByRole("button", { name: "Ask about this" })[1]);
+    expect(onFollowUp).toHaveBeenCalledTimes(2);
+    expect(onFollowUp.mock.calls[1][0]).toContain("Your answer: CLI");
+  });
+
+  it("keeps follow-up controls unavailable without a chat host", () => {
+    render(<RichContentRenderer payload={{ _type: "Card", children: [{
+      _type: "Configurator", title: "Settings", ask_tutor: true, fields: [
+        { id: "effort", label: "Reasoning", options: ["low", "high"] },
+      ],
+    }] }} />);
+    expect(screen.queryByRole("button", { name: "Ask about this" })).not.toBeInTheDocument();
+  });
+
   it.each([
     { _type: "Card", background: "url(https://example.invalid)", children: [{ _type: "Text", value: "test" }] },
     { _type: "Col", children: [{ _type: "Button", label: "Send" }] },

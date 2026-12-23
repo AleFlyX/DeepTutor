@@ -371,6 +371,12 @@
   cursor: default;
 }
 
+.dt-rich-activity-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .dt-rich-quiz-feedback {
   border-inline-start: 3px solid var(--rich-tone, var(--border));
   padding: 0.5rem 0.75rem;

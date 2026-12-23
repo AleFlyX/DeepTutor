@@ -294,6 +294,9 @@ Choose metrics, grids, and tables for scannable summaries and comparisons;
 Steps for ordered explanations with details; Flow for connected processes or
 architecture; Quiz for an ungraded self-check with immediate feedback; Configurator
 to explore a small set of parameters and preview the selected configuration.
+In chat, Quiz and Configurator may set ask_tutor to true for a learner-initiated
+follow-up about their answer or current selections; the learner reviews and sends
+the drafted question through the normal composer. This never runs an operation.
 Compose these with the layout and text components as needed.
 Use meaningful tones (a rising complaint rate is negative), concise labels,
 and no markup, script, links, actions, invented values, or unrelated controls.

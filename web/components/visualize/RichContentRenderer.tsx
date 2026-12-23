@@ -75,6 +75,7 @@ const quizProps = z.strictObject({
   options: z.array(label).min(2).max(6),
   correct_index: z.number().int().min(0),
   explanation: prose,
+  ask_tutor: z.boolean().optional(),
 }).refine(({ options, correct_index }) => new Set(options).size === options.length && correct_index < options.length);
 const configurationField = z.strictObject({
   id: flowId,
@@ -85,6 +86,7 @@ const configurationField = z.strictObject({
 const configuratorProps = z.strictObject({
   title: label,
   fields: z.array(configurationField).min(1).max(8),
+  ask_tutor: z.boolean().optional(),
 }).refine(({ fields }) => new Set(fields.map((field) => field.id)).size === fields.length);
 const flowProps = z.strictObject({
   direction: z.enum(["TB", "LR"]),
@@ -167,7 +169,9 @@ function Flow(flow: z.infer<typeof flowProps>) {
   return <Mermaid chart={chart} className="dt-rich-flow" />;
 }
 
-function Quiz({ question, options, correct_index, explanation }: z.infer<typeof quizProps>) {
+type FollowUp = (text: string) => void;
+
+function Quiz({ question, options, correct_index, explanation, ask_tutor, onFollowUp }: z.infer<typeof quizProps> & { onFollowUp?: FollowUp }) {
   const id = useId();
   const { t } = useTranslation();
   const [selected, setSelected] = useState<number | null>(null);
@@ -198,11 +202,18 @@ function Quiz({ question, options, correct_index, explanation }: z.infer<typeof 
           <p>{explanation}</p>
         </div>
       )}
+      {ask_tutor && onFollowUp && checked && selected !== null && (
+        <button className="dt-rich-activity-button" type="button" onClick={() => onFollowUp(
+          `${question}\n${t("Your answer")}: ${options[selected]}\n\n${t("Explain this clearly in your own words")}`,
+        )}>
+          {t("Ask about this")}
+        </button>
+      )}
     </fieldset>
   );
 }
 
-function Configurator({ title, fields }: z.infer<typeof configuratorProps>) {
+function Configurator({ title, fields, ask_tutor, onFollowUp }: z.infer<typeof configuratorProps> & { onFollowUp?: FollowUp }) {
   const id = useId();
   const { t } = useTranslation();
   const [selected, setSelected] = useState(() => fields.map((field) => field.initial));
@@ -231,9 +242,18 @@ function Configurator({ title, fields }: z.infer<typeof configuratorProps>) {
         <span>{t("Preview")}</span>
         <pre aria-label={t("Preview")}>{JSON.stringify(configuration, null, 2)}</pre>
       </div>
-      <button className="dt-rich-activity-button" type="button" onClick={() => setSelected(fields.map((field) => field.initial))}>
-        {t("Reset")}
-      </button>
+      <div className="dt-rich-activity-actions">
+        <button className="dt-rich-activity-button" type="button" onClick={() => setSelected(fields.map((field) => field.initial))}>
+          {t("Reset")}
+        </button>
+        {ask_tutor && onFollowUp && (
+          <button className="dt-rich-activity-button" type="button" onClick={() => onFollowUp(
+            `${title}\n${JSON.stringify(configuration, null, 2)}\n\n${t("Explain this clearly in your own words")}`,
+          )}>
+            {t("Ask about this")}
+          </button>
+        )}
+      </div>
     </fieldset>
   );
 }
@@ -242,11 +262,11 @@ function Configurator({ title, fields }: z.infer<typeof configuratorProps>) {
 // checked before React mounts the tree, including imported historical content.
 function component<S extends z.ZodType>(
   schema: S,
-  render: (props: z.infer<S>, children: ReactNode) => ReactElement,
+  render: (props: z.infer<S>, children: ReactNode, onFollowUp?: FollowUp) => ReactElement,
 ) {
-  return (props: unknown, children?: ReactNode): ReactElement | null => {
+  return (props: unknown, children?: ReactNode, onFollowUp?: FollowUp): ReactElement | null => {
     const parsed = schema.safeParse(props);
-    return parsed.success ? render(parsed.data, children) : null;
+    return parsed.success ? render(parsed.data, children, onFollowUp) : null;
   };
 }
 
@@ -286,15 +306,15 @@ const library = {
     </ul>
   )),
   Steps: component(stepsProps, (props) => <ExpandableSteps {...props} />),
-  Quiz: component(quizProps, (props) => <Quiz {...props} />),
-  Configurator: component(configuratorProps, (props) => <Configurator {...props} />),
+  Quiz: component(quizProps, (props, _, onFollowUp) => <Quiz {...props} onFollowUp={onFollowUp} />),
+  Configurator: component(configuratorProps, (props, _, onFollowUp) => <Configurator {...props} onFollowUp={onFollowUp} />),
   Flow: component(flowProps, (props) => <Flow {...props} />),
 };
 
 type NodeType = keyof typeof library;
 const containers = new Set<NodeType>(["Card", "Col", "Row", "Grid"]);
 
-function parseRichContent(raw: unknown): ReactElement | null {
+function parseRichContent(raw: unknown, onFollowUp?: FollowUp): ReactElement | null {
   let count = 0;
   const visit = (value: unknown, depth: number): ReactElement | null => {
     if (
@@ -318,17 +338,17 @@ function parseRichContent(raw: unknown): ReactElement | null {
         if (!parsed) return null;
         parsedChildren.push(<Fragment key={index}>{parsed}</Fragment>);
       }
-      return library[type](props, parsedChildren);
+      return library[type](props, parsedChildren, onFollowUp);
     }
     if (children !== undefined) return null;
-    return library[type](props);
+    return library[type](props, undefined, onFollowUp);
   };
   return visit(raw, 1);
 }
 
-export default function RichContentRenderer({ payload }: { payload: unknown }) {
+export default function RichContentRenderer({ payload, onFollowUp }: { payload: unknown; onFollowUp?: FollowUp }) {
   const { t } = useTranslation();
-  const parsed = useMemo(() => parseRichContent(payload), [payload]);
+  const parsed = useMemo(() => parseRichContent(payload, onFollowUp), [payload, onFollowUp]);
   if (!parsed) {
     return <p role="alert" className="text-sm text-[var(--destructive)]">{t("Failed to render rich content")}</p>;
   }

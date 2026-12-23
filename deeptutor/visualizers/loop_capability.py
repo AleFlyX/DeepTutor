@@ -13,7 +13,7 @@ from .protocol import (
     VISUALIZE_MODE_KEY,
 )
 from .registry import get_visualizer_registry
-from .tool import INLINE_VISUALIZER_IDS
+from .tool import INLINE_VISUALIZER_IDS, MAX_INLINE_VISUALIZATIONS
 
 
 class VisualizationLoopCapability:
@@ -168,7 +168,10 @@ class InlineVisualizationLoopCapability:
             "A substantial answer with several distinct visual opportunities should usually "
             "include two or three visual blocks at their relevant sections. Call the tool "
             "with a complete JSON object at each appropriate point; choose the number of "
-            "blocks according to the content. For detailed rich_content layouts, use the "
+            f"blocks according to the content. There are at most {MAX_INLINE_VISUALIZATIONS} accepted cards per "
+            "turn. Prioritize any visual or interactive component the learner explicitly "
+            "requests; reserve space for it before adding optional diagrams, and compose "
+            "related components in one card when helpful. For detailed rich_content layouts, use the "
             "rich-content-presentation skill via read_skill when available. Introduce each "
             "visual briefly, add interpretation, and avoid duplicating the visual as a long "
             "prose list. Use the learner's language and preserve all factual distinctions."

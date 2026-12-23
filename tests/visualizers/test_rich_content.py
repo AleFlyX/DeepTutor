@@ -119,6 +119,9 @@ def test_rich_content_validates_interactive_learning_components():
     assert not _parse(_card({**config, "fields": [{**field, "initial": 2}]}))[0]
     assert not _parse(_card({**config, "fields": [{**field, "options": ["low", "low"]}]}))[0]
     assert not _parse(_card({**config, "action": {"tool": "exec"}}))[0]
+    assert _parse(_card({**config, "ask_tutor": True}))[0]
+    assert _parse(_card({**quiz, "ask_tutor": True}))[0]
+    assert not _parse(_card({**quiz, "ask_tutor": "true"}))[0]
 
 
 @pytest.mark.parametrize(

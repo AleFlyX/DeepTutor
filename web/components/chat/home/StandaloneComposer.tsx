@@ -215,7 +215,7 @@ interface StandaloneComposerProps {
   /** Hide the My Agents reference entry. */
   agentsAvailable?: boolean;
   /** Receives a function that drops text into the textarea (ask_user chips). */
-  prefillInputRef?: React.MutableRefObject<((text: string) => void) | null>;
+  prefillInputRef?: React.MutableRefObject<((text: string, append?: boolean) => void) | null>;
   /** One-shot answers controlled by the surrounding thread. */
   answerDraft?: {
     attachments: PendingAttachment[];

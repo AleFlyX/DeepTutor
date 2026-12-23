@@ -32,6 +32,10 @@ In a Flow, use distinct IDs for every node and group (for example, `service` and
 
 Use Quiz for low-stakes practice when immediate feedback helps. Keep the answer out of surrounding prose until learners can try the question. Configurator previews data locally; explain the meaning of choices and use identifiers suitable for the configuration being taught.
 
+If the learner requests a specific interactive activity, reserve a card for it before adding optional visuals. The chat tool accepts at most four cards in a turn. A related Configurator and Quiz can be children of one Card, with a Divider between them.
+
+For Quiz or Configurator, set `ask_tutor: true` when a learner may benefit from discussing their answer or selected values. The application adds a follow-up button and drafts a question in the chat composer using the current values. The learner decides whether to send it. Use the existing `ask_user` tool instead when the Agent must pause for an answer before continuing its current task.
+
 ## Example
 For the tool title "Network reliability", use a single rich_content payload like:
 

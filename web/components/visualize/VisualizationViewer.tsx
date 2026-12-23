@@ -469,7 +469,7 @@ function SvgRenderer({ svg }: { svg: string }) {
   );
 }
 
-function CanvasVisualization({ result }: { result: VisualizeCanvasResult }) {
+function CanvasVisualization({ result, onFollowUp }: { result: VisualizeCanvasResult; onFollowUp?: (text: string) => void }) {
   const { t } = useTranslation();
   if (result.renderer.target === "iframe") {
     return <PluginIframeRenderer result={result} />;
@@ -493,7 +493,7 @@ function CanvasVisualization({ result }: { result: VisualizeCanvasResult }) {
     return payload ? <CalculatorRenderer payload={payload} /> : null;
   }
   if (renderer === "rich_content") {
-    return <RichContentRenderer payload={result.payload.data} />;
+    return <RichContentRenderer payload={result.payload.data} onFollowUp={onFollowUp} />;
   }
   if (renderer === "geogebra") {
     const raw = result.payload.data;
@@ -545,6 +545,10 @@ function visualizationLabel(result: VisualizeCanvasResult): string {
     : result.renderer.id;
 }
 
+function draftRichContentFollowUp(text: string) {
+  window.dispatchEvent(new CustomEvent("dt:visualize-prompt", { detail: { text, append: true } }));
+}
+
 export function InlineVisualizationCard({ result }: { result: VisualizeCanvasResult }) {
   const raw = result.payload.data;
   const titleIsInContent =
@@ -565,7 +569,7 @@ export function InlineVisualizationCard({ result }: { result: VisualizeCanvasRes
           {result.presentation.description}
         </p>
       )}
-      <CanvasVisualization result={result} />
+      <CanvasVisualization result={result} onFollowUp={draftRichContentFollowUp} />
     </section>
   );
 }

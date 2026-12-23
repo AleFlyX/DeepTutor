@@ -143,6 +143,7 @@ class Quiz(Component):
     options: list[Title] = Field(min_length=2, max_length=6)
     correct_index: int = Field(ge=0)
     explanation: TextValue
+    ask_tutor: bool | None = None
 
     @model_validator(mode="after")
     def validate_options(self) -> Quiz:
@@ -168,6 +169,7 @@ class Configurator(Component):
     kind: Literal["Configurator"] = Field(alias="_type")
     title: Title
     fields: list[ConfigurationField] = Field(min_length=1, max_length=8)
+    ask_tutor: bool | None = None
 
     @model_validator(mode="after")
     def validate_fields(self) -> Configurator:

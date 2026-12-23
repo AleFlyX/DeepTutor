@@ -491,7 +491,7 @@ export default memo(function ChatComposer({
    * ``AskUserOptions`` chips) can drop a string into the textarea
    * without owning the composer's imperative handle directly.
    */
-  prefillInputRef?: React.MutableRefObject<((text: string) => void) | null>;
+  prefillInputRef?: React.MutableRefObject<((text: string, append?: boolean) => void) | null>;
   /** Receives a function that puts the caret in the textarea. */
   focusInputRef?: React.MutableRefObject<(() => void) | null>;
   /** Let a message be sent while a turn runs; the surface queues it. */
@@ -816,7 +816,13 @@ export default memo(function ChatComposer({
 
   useEffect(() => {
     if (!prefillInputRef) return;
-    prefillInputRef.current = (text: string) => {
+    prefillInputRef.current = (text: string, append = false) => {
+      const current = inputHandleRef.current?.getValue() || "";
+      if (append && current.trim()) {
+        if (current === text || current.endsWith(`\n\n${text}`)) return;
+        inputHandleRef.current?.setValue(`${current}\n\n${text}`);
+        return;
+      }
       inputHandleRef.current?.setValue(text);
     };
     return () => {
