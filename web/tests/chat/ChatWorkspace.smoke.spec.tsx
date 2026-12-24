@@ -70,6 +70,7 @@ const fixture = vi.hoisted(() => ({
   } | null,
   setActiveSessionId: vi.fn(),
   extraCapabilities: [] as Array<Record<string, unknown>>,
+  getEnabledOptionalTools: vi.fn(async (): Promise<string[]> => []),
   /** Called with the viewer panel's props on every render. */
   viewerRender: vi.fn((_props: { open?: boolean; configSection?: unknown }) => {}),
   viewer: {
@@ -204,7 +205,7 @@ vi.mock('@/lib/subagents-api', () => ({
 }))
 
 vi.mock('@/lib/tools-settings', () => ({
-  getEnabledOptionalTools: vi.fn(async () => []),
+  getEnabledOptionalTools: fixture.getEnabledOptionalTools,
   invalidateEnabledOptionalToolsCache: vi.fn(),
 }))
 
@@ -346,8 +347,45 @@ describe('ChatWorkspace smoke', () => {
     fixture.composerProps = null
     fixture.listProps = null
     fixture.extraCapabilities = []
+    fixture.getEnabledOptionalTools.mockResolvedValue([])
+    window.history.replaceState(null, '', '/')
     fixture.adapter.state = emptyChatState()
     window.localStorage.clear()
+  })
+
+  it.each(['', '&capability='])(
+    'applies a Zotero launch link after loading tool settings (%s)',
+    async capability => {
+      window.history.replaceState(null, '', `/chat?tool=zotero_search&tool=unknown${capability}`)
+      fixture.getEnabledOptionalTools.mockResolvedValue(['web_search', 'zotero_search'])
+      renderWorkspace()
+
+      await waitFor(() => expect(fixture.adapter.setTools).toHaveBeenLastCalledWith(['zotero_search']))
+      expect(fixture.adapter.setTools).not.toHaveBeenCalledWith(['web_search', 'zotero_search'])
+    }
+  )
+
+  it('does not enable a Zotero tool omitted from the backend settings', async () => {
+    window.history.replaceState(null, '', '/chat?tool=zotero_search')
+    fixture.getEnabledOptionalTools.mockResolvedValue(['web_search'])
+    renderWorkspace()
+
+    await waitFor(() => expect(fixture.adapter.setTools).toHaveBeenLastCalledWith(['web_search']))
+    expect(fixture.adapter.setTools).not.toHaveBeenCalledWith(['zotero_search'])
+  })
+
+  it('removes a selected Zotero tool when tool access changes', async () => {
+    window.history.replaceState(null, '', '/chat?tool=zotero_search')
+    fixture.getEnabledOptionalTools.mockResolvedValue(['web_search', 'zotero_search'])
+    const view = renderWorkspace()
+    await waitFor(() => expect(fixture.adapter.setTools).toHaveBeenLastCalledWith(['zotero_search']))
+
+    applyState({ enabledTools: ['zotero_search'] })
+    view.rerender(<ChatWorkspace />)
+    fixture.getEnabledOptionalTools.mockResolvedValue(['web_search'])
+    fireEvent(window, new Event('focus'))
+
+    await waitFor(() => expect(fixture.adapter.setTools).toHaveBeenLastCalledWith([]))
   })
 
   it('aborts the old cold load when the route remounts for another session', async () => {
