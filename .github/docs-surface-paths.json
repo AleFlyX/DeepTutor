@@ -5,7 +5,11 @@
     "requirements/**",
     "requirements.txt",
     "pyproject.toml",
+    "scripts/build_router_index.py",
     "scripts/export_docs_surface.py",
+    "docs/scripts/check_content.py",
+    "docs/scripts/generate_reference.py",
+    "docs/pages/*/docs/developers/reference/http-api.md",
     "docs/tests/docs_surface.json",
     ".github/workflows/docs-surface.yml",
     ".github/docs-surface-paths.json"

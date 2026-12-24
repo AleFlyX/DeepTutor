@@ -2,6 +2,7 @@
 
 Run from the repository root:
 
+    python3 scripts/build_router_index.py
     python3 docs/scripts/generate_reference.py
 """
 
@@ -40,7 +41,9 @@ def load_mounts() -> dict[str, dict]:
 
 
 def route_index(locale: str) -> str:
-    index = json.loads(ROUTER_INDEX.read_text())
+    if not ROUTER_INDEX.is_file():
+        raise SystemExit("Router index missing. Run python3 scripts/build_router_index.py first.")
+    index = json.loads(ROUTER_INDEX.read_text(encoding="utf-8"))
     mounts = load_mounts()
     groups: list[tuple[str, str, str, str, list[dict]]] = []
     missing = []

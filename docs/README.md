@@ -106,10 +106,12 @@ Every page sets exactly one `quadrant` in frontmatter:
 
 ### Generated & Synced Reference Pages
 
-- After changing `deeptutor/modules/manifests/*.json` or `deeptutor/api/router_index.json`, run:
+- To regenerate the reference pages after changing manifests or routes, run these commands in the project Python environment:
   ```bash
+  python3 scripts/build_router_index.py
   python3 docs/scripts/generate_reference.py
   ```
+  The Docs surface job generates its own router index from the checkout. Commit any reference page changes produced by the generator.
 - `docs/pages/{en,zh-cn}/docs/channels/schema.md` stays hand-written in both locales; `check_content.py` verifies every field declared under `deeptutor/partners/channels/` is documented.
 - After changing CLI commands or HTTP/WS routes, regenerate `docs/tests/docs_surface.json` with `python scripts/export_docs_surface.py` and commit it alongside the code change.
 

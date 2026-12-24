@@ -36,8 +36,16 @@ jobs:
           cache: pip
           cache-dependency-path: requirements/**/*.txt
 
-      - name: Compare the committed snapshot with the live CLI and API
+      - name: Install API documentation dependencies
+        if: steps.changes.outputs.surface == 'true'
+        run: python -m pip install -r requirements/full.txt -r requirements/partners.txt
+
+      - name: Generate the router index and validate the route reference
         if: steps.changes.outputs.surface == 'true'
         run: |
-          python -m pip install -r requirements/full.txt -r requirements/partners.txt
-          python scripts/export_docs_surface.py --check
+          python scripts/build_router_index.py
+          python -X utf8 docs/scripts/check_content.py route-index
+
+      - name: Compare the committed snapshot with the live CLI and API
+        if: steps.changes.outputs.surface == 'true'
+        run: python scripts/export_docs_surface.py --check
