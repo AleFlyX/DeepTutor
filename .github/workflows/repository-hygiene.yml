@@ -30,6 +30,3 @@ jobs:
 
       - name: Run repository hygiene check
         run: python3 scripts/check_workspace_hygiene.py
-
-      - name: Compare the router index with its sources
-        run: python3 -m deeptutor.api.router_index

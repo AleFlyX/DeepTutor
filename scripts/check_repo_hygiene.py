@@ -31,6 +31,8 @@ def tracked_paths() -> list[str]:
 
 
 def violation(path: str) -> str | None:
+    if path == "deeptutor/api/router_index.json":
+        return "generated router index"
     pure_path = PurePosixPath(path)
     if pure_path.parts[0:1] == ("web",) and pure_path.parts[1:2] in (
         ("out",),

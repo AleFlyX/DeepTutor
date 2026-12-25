@@ -136,6 +136,9 @@ docs/.wrangler/
 output/
 outputs/
 
+# Generated from the API router sources for docs and native chat builds.
+/deeptutor/api/router_index.json
+
 # Cache directories
 cache/
 .cache/

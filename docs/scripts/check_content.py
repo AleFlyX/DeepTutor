@@ -732,8 +732,10 @@ def check_channel_schema(contract: dict[str, Any]) -> list[str]:
     return errors
 
 
-def check_generated_reference(contract: dict[str, Any]) -> list[str]:
-    """Ensure generated capabilities and HTTP route index pages match source manifests."""
+def check_generated_reference(
+    contract: dict[str, Any], *, check_route_index: bool = False
+) -> list[str]:
+    """Check reference pages against their manifests and, optionally, live routes."""
     spec = importlib.util.spec_from_file_location(
         "generate_reference", Path(__file__).resolve().with_name("generate_reference.py")
     )
@@ -757,6 +759,8 @@ def check_generated_reference(contract: dict[str, Any]) -> list[str]:
         http_path = folder / "developers" / "reference" / "http-api.md"
         if not http_path.exists():
             errors.append(f"{http_path.relative_to(ROOT)} is missing")
+            continue
+        if not check_route_index:
             continue
         actual_http = http_path.read_text(encoding="utf-8")
         head = (
@@ -799,8 +803,13 @@ def main() -> int:
         errors = check_staged_locales()
     elif mode in {"all", "source"}:
         errors = run_all_checks()
+    elif mode == "route-index":
+        errors = check_generated_reference(load_contract(), check_route_index=True)
     else:
-        print(f"Unknown mode: {mode!r} (expected 'all' or 'staged-locales')", file=sys.stderr)
+        print(
+            f"Unknown mode: {mode!r} (expected 'all', 'route-index', or 'staged-locales')",
+            file=sys.stderr,
+        )
         return 2
     if errors:
         print("\n".join(errors))

@@ -16,6 +16,7 @@ cd packages/chat-engine
 npm ci
 npm test
 cd ../..
+python scripts/build_router_index.py
 DEEPTUTOR_CHAT_ENGINE=typescript-native deeptutor start
 ```
 
@@ -136,8 +137,9 @@ is not an exact tokenizer and can retain fewer turns than the reference path.
 
 The native API profile lazily loads existing router groups using the generated
 `deeptutor/api/router_index.json`; authentication/dependencies and OpenAPI remain
-those of the original routers. A stale source fingerprint falls back to eager
-registration. Regenerate after router edits with the project's Python environment:
+those of the original routers. Generate the local index during native profile
+setup and refresh it after router edits. A missing or stale index falls back to
+eager registration. Run the generator with the project's Python environment:
 
 ```sh
 python scripts/build_router_index.py

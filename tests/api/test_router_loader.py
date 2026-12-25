@@ -1,6 +1,8 @@
 """Deferred schemas preserve routing, dependency admission and OpenAPI."""
 
 import json
+from pathlib import Path
+import subprocess
 import sys
 from types import ModuleType
 
@@ -80,27 +82,48 @@ def test_lazy_route_authentication_is_original_dependency(fixture_router):
         assert client.get("/api/items/7").status_code == 200
 
 
-def test_lazy_and_eager_openapi_identical_and_stale_index_loads_eagerly(fixture_router):
+@pytest.mark.parametrize("missing_index", [False, True])
+def test_lazy_and_eager_openapi_identical_and_invalid_index_loads_eagerly(
+    fixture_router, missing_index
+):
     ref, path = fixture_router
     lazy, eager = FastAPI(), FastAPI()
     module.RouterLoader(lazy, lazy=True).include(ref, prefix="/api", tags=["fixture"])
     module.RouterLoader(eager).include(ref, prefix="/api", tags=["fixture"])
     assert lazy.openapi() == eager.openapi()
     assert not any(isinstance(r, module.DeferredRouter) for r in lazy.routes)
-    path.write_text('{"fingerprint":"stale","routers":{}}')
+    if missing_index:
+        path.unlink()
+    else:
+        path.write_text('{"fingerprint":"stale","routers":{}}')
     fallback = FastAPI()
     module.RouterLoader(fallback, lazy=True).include(ref, prefix="/api", tags=["fixture"])
     assert fallback.openapi() == eager.openapi()
 
 
-def test_repository_index_matches_router_sources():
-    index = json.loads(module.INDEX_PATH.read_text())
-    assert index["fingerprint"] == module.source_fingerprint(), "Run scripts/build_router_index.py"
+def test_generated_index_matches_router_sources(tmp_path):
+    root = Path(__file__).resolve().parents[2]
+    path = tmp_path / "router_index.json"
+    subprocess.run(
+        [sys.executable, "scripts/build_router_index.py", "--output", str(path)],
+        cwd=root,
+        check=True,
+    )
+    index = json.loads(path.read_text(encoding="utf-8"))
+    assert index["fingerprint"] == module.source_fingerprint()
+    assert index["routers"]
     from deeptutor.api.main import _router_loader
 
-    for reference, router in _router_loader.records.items():
-        if reference not in index["routers"]:
-            continue
+    expected_routers = {
+        reference
+        for reference, router in _router_loader.records.items()
+        if not router.on_startup
+        and not router.on_shutdown
+        and type(router.lifespan_context).__name__ == "_DefaultLifespan"
+    }
+    assert set(index["routers"]) == expected_routers
+    for reference in expected_routers:
+        router = _router_loader.records[reference]
         expected = [
             (r.path, r.name, sorted(getattr(r, "methods", None) or [])) for r in router.routes
         ]
@@ -109,8 +132,6 @@ def test_repository_index_matches_router_sources():
 
 
 def test_router_index_is_read_as_utf8_regardless_of_locale(tmp_path, monkeypatch):
-    from pathlib import Path
-
     real = Path.read_text
 
     def read_text(self, encoding=None, errors=None, *args, **kwargs):
