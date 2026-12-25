@@ -6,7 +6,14 @@ import { SourcesStep } from '@/components/space/learning/TopicWizardSteps'
 import { initI18n } from '@/i18n/init'
 import { apiFetch } from '@/lib/api'
 
-vi.mock('@/lib/api', () => ({ apiUrl: (path: string) => path, apiFetch: vi.fn() }))
+// Notebook and other legacy imports still use the compatibility facade; the
+// migrated source hook and the unmigrated callers must share this fixture.
+const api = vi.hoisted(() => ({ apiUrl: (path: string) => path, apiFetch: vi.fn() }))
+vi.mock('@/lib/api', () => api)
+vi.mock('@/shared/api/client', async original => ({
+  ...(await original<typeof import('@/shared/api/client')>()),
+  ...api,
+}))
 vi.mock('@/lib/partners-api', () => ({ listPartners: async () => [], getPartnerSessions: vi.fn() }))
 vi.mock('@/lib/partner-groups-api', () => ({
   listPartnerGroups: async () => [],
