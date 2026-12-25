@@ -1,3 +1,11 @@
+import type { paths } from "@/contracts/generated/api";
+
+// Derive the wire type from the endpoint's generated successful response.
+// The transport still decodes untrusted JSON as unknown; this type only
+// keeps the normalized model's field types tied to the backend contract.
+export type RuntimeStatusWire =
+  paths["/api/system/runtime"]["get"]["responses"][200]["content"]["application/json"];
+
 export type RuntimeHealth =
   | "healthy"
   | "degraded"
@@ -5,18 +13,20 @@ export type RuntimeHealth =
   | "unavailable";
 
 export interface RuntimeStatusModel {
-  workerId: string;
-  workerCount: number;
-  coordinationMode: "memory" | "redis";
-  redisConfigured: boolean;
-  redisStatus: "ok" | "unavailable" | "not_configured";
-  leaderId: string | null;
-  leaderHealthy: boolean | null;
-  ownerTurnCount: number;
-  recoveryBacklog: number;
-  leaseTtlSeconds: number;
-  renewIntervalSeconds: number;
-  recoveryIntervalSeconds: number;
+  workerId: RuntimeStatusWire["worker_id"];
+  workerCount: RuntimeStatusWire["worker_count"];
+  coordinationMode: RuntimeStatusWire["coordination_mode"];
+  redisConfigured: RuntimeStatusWire["redis_configured"];
+  redisStatus: RuntimeStatusWire["redis_status"];
+  leaderId: RuntimeStatusWire["leader_id"];
+  leaderHealthy: RuntimeStatusWire["leader_healthy"];
+  ownerTurnCount: RuntimeStatusWire["owner_turn_count"];
+  recoveryBacklog: RuntimeStatusWire["recovery_backlog"];
+  leaseTtlSeconds: RuntimeStatusWire["lease_ttl_seconds"];
+  renewIntervalSeconds: RuntimeStatusWire["renew_interval_seconds"];
+  recoveryIntervalSeconds: RuntimeStatusWire["recovery_interval_seconds"];
+  // The current schema's versions are literals. Keep strings here so the
+  // decoder can surface diagnostics from other protocol versions too.
   protocolVersion: string;
   minimumWebProtocolVersion: string;
 }

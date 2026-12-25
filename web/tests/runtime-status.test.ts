@@ -5,6 +5,7 @@ import {
   runtimeHealth,
   UnsafeRuntimePayloadError,
   validateTurnCoordination,
+  type RuntimeStatusWire,
 } from "../features/runtime-status/model";
 
 const healthyPayload = {
@@ -22,7 +23,7 @@ const healthyPayload = {
   recovery_interval_seconds: 5,
   protocol_version: "2.0",
   minimum_web_protocol_version: "2.0",
-};
+} satisfies RuntimeStatusWire;
 
 test("runtime status parses only the public operational contract", () => {
   const status = parseRuntimeStatus({
@@ -59,6 +60,46 @@ test("credential-like keys reject the entire runtime payload", () => {
       UnsafeRuntimePayloadError,
     );
   }
+});
+
+test("the generated wire type does not narrow decoding of older or newer versions", () => {
+  const {
+    protocol_version: _protocol,
+    minimum_web_protocol_version: _minimum,
+    owner_turn_count: _owners,
+    recovery_backlog: _backlog,
+    ...olderPayload
+  } = healthyPayload;
+  const older = parseRuntimeStatus(olderPayload);
+  assert.equal(older.protocolVersion, "2.0");
+  assert.equal(older.minimumWebProtocolVersion, "2.0");
+  assert.equal(older.ownerTurnCount, 0);
+  assert.equal(older.recoveryBacklog, 0);
+  const newer = parseRuntimeStatus({
+    ...healthyPayload,
+    protocol_version: "3.0",
+    minimum_web_protocol_version: "2.1",
+  });
+  assert.equal(newer.protocolVersion, "3.0");
+  assert.equal(newer.minimumWebProtocolVersion, "2.1");
+});
+
+test("runtime decoding still rejects malformed enum values and unsafe wrapped payloads", () => {
+  assert.throws(
+    () => parseRuntimeStatus({ ...healthyPayload, coordination_mode: "unknown" }),
+    TypeError,
+  );
+  assert.throws(
+    () => parseRuntimeStatus({ ...healthyPayload, redis_status: "unknown" }),
+    TypeError,
+  );
+  assert.throws(
+    () => parseRuntimeStatus({
+      runtime_status: healthyPayload,
+      extra: { password: "secret" },
+    }),
+    UnsafeRuntimePayloadError,
+  );
 });
 
 test("health prioritizes recovery, then coordination failures", () => {

@@ -5,7 +5,12 @@ import {
   RuntimeHealthCard,
   TurnCoordinationSettings,
 } from "@/features/runtime-status";
-import type { RuntimeStatusSnapshot } from "@/features/runtime-status/model";
+import { fetchRuntimeStatus } from "@/features/runtime-status/api";
+import {
+  UnsafeRuntimePayloadError,
+  type RuntimeStatusSnapshot,
+  type RuntimeStatusWire,
+} from "@/features/runtime-status/model";
 import { initI18n } from "@/i18n/init";
 
 initI18n("en");
@@ -79,4 +84,42 @@ describe("runtime health UI", () => {
     expect(input).toHaveValue("");
     expect(document.body).not.toHaveTextContent("redis://user:password@host");
   });
+});
+
+it("decodes the generated HTTP contract at the runtime status request boundary", async () => {
+  const wire = {
+    worker_id: "worker-a",
+    worker_count: 4,
+    coordination_mode: "redis",
+    redis_configured: true,
+    redis_status: "ok",
+    leader_id: "worker-b",
+    leader_healthy: true,
+    owner_turn_count: 2,
+    recovery_backlog: 0,
+    lease_ttl_seconds: 30,
+    renew_interval_seconds: 10,
+    recovery_interval_seconds: 5,
+    protocol_version: "2.0",
+    minimum_web_protocol_version: "2.0",
+  } satisfies RuntimeStatusWire;
+  const fetchMock = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json(wire))
+    .mockResolvedValueOnce(Response.json({ ...wire, unexpected: { credential: "synthetic" } }));
+  const controller = new AbortController();
+  vi.stubGlobal("fetch", fetchMock);
+  try {
+    expect(await fetchRuntimeStatus(controller.signal)).toEqual(snapshot.data);
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(new URL(String(url), window.location.origin).pathname).toBe("/api/system/runtime");
+    expect(options).toMatchObject({
+      credentials: "include",
+      cache: "no-store",
+      signal: controller.signal,
+    });
+
+    await expect(fetchRuntimeStatus()).rejects.toBeInstanceOf(UnsafeRuntimePayloadError);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
