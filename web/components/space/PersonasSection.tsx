@@ -2,7 +2,9 @@
 
 import { pageGridClass } from '@/components/layout/FeaturePage'
 import Tooltip from "@/shared/ui/Tooltip";
-import { useCallback, useEffect, useState } from "react";
+import { Button } from "@/shared/ui/Button";
+import { Dialog } from "@/shared/ui/Dialog";
+import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useTranslation } from "react-i18next";
 import {
@@ -18,6 +20,7 @@ import {
 } from "lucide-react";
 import SpaceSectionHeader from "@/components/space/SpaceSectionHeader";
 import { isValidSkillName, slugifySkillName } from "@/lib/skill-slug";
+import { activeWorkspaceId } from "@/lib/workspace-scope";
 import {
   createPersona,
   deletePersona,
@@ -68,7 +71,15 @@ export default function PersonasSection() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [editor, setEditor] = useState<PersonaEditorState | null>(null);
   const [viewer, setViewer] = useState<PersonaViewerState | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    name: string;
+    workspaceId: string;
+  } | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const deleteInFlight = useRef(false);
+  const cancelDeleteRef = useRef<HTMLButtonElement>(null);
+  const newPersonaRef = useRef<HTMLButtonElement>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -217,21 +228,38 @@ export default function PersonasSection() {
     }
   }, [editor, load, t]);
 
-  const handleDelete = useCallback(
-    async (name: string) => {
-      if (!window.confirm(t('Delete persona "{{name}}"?', { name }))) return;
-      setDeleting(name);
-      try {
-        await deletePersona(name);
-        await load();
-      } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : String(err));
-      } finally {
-        setDeleting(null);
-      }
-    },
-    [load, t],
-  );
+  const handleDelete = useCallback(async () => {
+    if (!deleteTarget || deleteInFlight.current) return;
+    // The confirmation is asynchronous, unlike the old native prompt. If
+    // the tab changed workspace before this component remounted, never
+    // delete the same-named persona from that newly active workspace.
+    if (activeWorkspaceId() !== deleteTarget.workspaceId) {
+      setDeleteTarget(null);
+      setDeleteError(null);
+      await load();
+      requestAnimationFrame(() => newPersonaRef.current?.focus());
+      return;
+    }
+    deleteInFlight.current = true;
+    setDeleting(deleteTarget.name);
+    setDeleteError(null);
+    try {
+      await deletePersona(deleteTarget.name);
+      await load();
+      setDeleteTarget(null);
+      // The deleted card's trigger no longer exists. Restore focus to
+      // an action that remains available after refreshing the list.
+      requestAnimationFrame(() => newPersonaRef.current?.focus());
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setErrorMsg(message);
+      setDeleteError(message);
+      requestAnimationFrame(() => cancelDeleteRef.current?.focus());
+    } finally {
+      deleteInFlight.current = false;
+      setDeleting(null);
+    }
+  }, [deleteTarget, load]);
 
   // ── render ────────────────────────────────────────────────────────
 
@@ -253,6 +281,7 @@ export default function PersonasSection() {
         }
         action={
           <button
+            ref={newPersonaRef}
             onClick={openCreate}
             className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--primary)] px-3.5 py-1.5 text-[12.5px] font-medium text-[var(--primary-foreground)] shadow-sm transition-opacity hover:opacity-90"
           >
@@ -363,9 +392,13 @@ export default function PersonasSection() {
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
-                              void handleDelete(persona.name);
+                              // Preserve the exact trigger even in browsers
+                              // that do not focus a button on pointer click.
+                              e.currentTarget.focus();
+                              setDeleteError(null);
+                              setDeleteTarget({ name: persona.name, workspaceId: activeWorkspaceId() });
                             }}
-                            disabled={deleting === persona.name}
+                            disabled={deleting !== null}
                             className="rounded-md p-1.5 text-[var(--muted-foreground)] transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:hover:bg-red-950/30"
                             aria-label={t("Delete")}
                           >
@@ -385,6 +418,48 @@ export default function PersonasSection() {
           })}
         </ul>
       )}
+
+      <Dialog
+        open={deleteTarget !== null}
+        alert
+        title={t('Delete persona "{{name}}"?', { name: deleteTarget?.name ?? "" })}
+        size="sm"
+        closeLabel={t("Close")}
+        closeOnBackdrop={false}
+        busy={deleting !== null}
+        onClose={() => setDeleteTarget(null)}
+        footer={
+          <>
+            <Button
+              ref={cancelDeleteRef}
+              variant="secondary"
+              data-autofocus
+              disabled={deleting !== null}
+              onClick={() => setDeleteTarget(null)}
+            >
+              {t("Cancel")}
+            </Button>
+            <Button
+              variant="danger"
+              loading={deleting !== null}
+              onClick={(event) => {
+                // Keep keyboard focus inside the dialog while its actions
+                // are disabled for the pending mutation.
+                event.currentTarget.closest<HTMLElement>('[role="alertdialog"]')?.focus();
+                void handleDelete();
+              }}
+            >
+              {t("Delete")}
+            </Button>
+          </>
+        }
+      >
+        {deleteError && (
+          <div role="alert" className="text-sm text-destructive">
+            {deleteError}
+          </div>
+        )}
+      </Dialog>
 
       {/* Viewer modal — read-only content view, available for every persona */}
       {viewer && (
