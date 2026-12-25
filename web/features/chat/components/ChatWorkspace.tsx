@@ -158,7 +158,7 @@ import {
   invalidateEnabledOptionalToolsCache,
 } from "@/lib/tools-settings";
 import {
-  ALL_TOOLS,
+  type ChatCapabilityDef,
   getChatCapability,
   type ToolName,
 } from "@/features/capabilities/presentation";
@@ -484,6 +484,11 @@ export default function ChatWorkspace() {
     [draftTaskSelections, state.sessionKey],
   );
   const launchIntentAppliedRef = useRef(false);
+  const launchToolSelectionRef = useRef<{
+    sessionKey: string;
+    capability: string;
+    tools: string[];
+  } | null>(null);
   const agentPreselectDoneRef = useRef(false);
   const {
     options: llmOptions,
@@ -1712,25 +1717,6 @@ export default function ChatWorkspace() {
     };
   }, [refreshKnowledgeBases, refreshLLMOptions, refreshUserEnabledTools]);
 
-  /* Composer setup requested by the URL that opened this page. Runs once:
-     from here on the composer is the user's to change. */
-  useEffect(() => {
-    if (typeof window === "undefined" || launchIntentAppliedRef.current) return;
-    const intent = readChatLaunchIntent(window.location.search);
-    // Capability identity is backend-owned. Do not resolve a deep link against
-    // the temporary chat-only fallback while the catalog request is in flight.
-    if (intent.capability !== null && isCapabilityCatalogLoading) return;
-    launchIntentAppliedRef.current = true;
-    if (intent.capability !== null) handleSelectCapability(intent.capability);
-    else if (intent.tools.length) {
-      const valid = intent.tools.filter((t): t is ToolName =>
-        ALL_TOOLS.some((d) => d.name === t),
-      );
-      if (valid.length) setTools(Array.from(new Set(valid)));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isCapabilityCatalogLoading]);
-
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       const t = e.target as Node;
@@ -1753,27 +1739,35 @@ export default function ChatWorkspace() {
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
-  // Keep state.enabledTools = (user's toggleable set) ∩ (capability's allowed
-  // set). Re-runs when the user flips a toggle in /settings#tools or when
-  // the active capability changes. The composer no longer owns this — the
-  // /settings#tools page is the single switchboard.
-  useEffect(() => {
-    if (userEnabledTools === null) return;
-    const allowed = new Set(activeCap.allowedTools);
-    const next = userEnabledTools.filter((tool) =>
-      allowed.has(tool as ToolName),
-    );
-    const current = state.enabledTools;
-    const same =
-      current.length === next.length &&
-      current.every((tool, idx) => tool === next[idx]);
-    if (!same) setTools(next);
-  }, [activeCap.allowedTools, setTools, state.enabledTools, userEnabledTools]);
+  const toolsForCapability = useCallback(
+    (capability: ChatCapabilityDef) => {
+      if (userEnabledTools === null) return capability.allowedTools;
+      // Plain chat can use the full set of enabled optional tools granted by
+      // the backend. Explicit capabilities also enforce their tool allow-list.
+      if (!capability.value) return userEnabledTools;
+      return userEnabledTools.filter((tool) =>
+        capability.allowedTools.includes(tool as ToolName),
+      );
+    },
+    [userEnabledTools],
+  );
+
+  const selectLaunchTools = useCallback(
+    (capability: ChatCapabilityDef, requestedTools: string[]) => {
+      const available = toolsForCapability(capability);
+      const tools = [...new Set(requestedTools.filter((tool) => available.includes(tool)))];
+      launchToolSelectionRef.current = tools.length
+        ? { sessionKey: state.sessionKey, capability: capability.value, tools }
+        : null;
+      return tools.length ? tools : available;
+    },
+    [state.sessionKey, toolsForCapability],
+  );
 
   /* ---- handlers ---- */
 
   const handleSelectCapability = useCallback(
-    (value: string) => {
+    (value: string, requestedTools: string[] = []) => {
       const cap =
         capabilities.find((capability) => capability.value === value) ??
         capabilities[0] ??
@@ -1786,15 +1780,7 @@ export default function ChatWorkspace() {
       if (capabilityRequiresConfig(cap.value) && !capabilityNeedsConfig) {
         ensureActivityPanelOpen();
       }
-      // Per-capability tool selection now derives from the user's saved
-      // settings (/settings#tools) intersected with the capability's
-      // allow-list.
-      const baseline =
-        userEnabledTools === null ? cap.allowedTools : userEnabledTools;
-      const enabledToolsForCap = baseline.filter((tool) =>
-        cap.allowedTools.includes(tool as ToolName),
-      );
-      setTools(enabledToolsForCap);
+      setTools(selectLaunchTools(cap, requestedTools));
       // Switching capability invalidates any prior config confirmation —
       // the new capability has its own form that needs explicit confirm.
       setCapabilityConfigConfirmed(false);
@@ -1812,9 +1798,48 @@ export default function ChatWorkspace() {
       setCapability,
       setTools,
       setCreateTarget,
-      userEnabledTools,
+      selectLaunchTools,
     ],
   );
+
+  useEffect(() => {
+    if (userEnabledTools === null) return;
+    const available = toolsForCapability(activeCap);
+    let tools = available;
+    if (!launchIntentAppliedRef.current) {
+      const intent = readChatLaunchIntent(window.location.search);
+      if ((intent.capability !== null || intent.tools.length) && isCapabilityCatalogLoading) {
+        return;
+      }
+      launchIntentAppliedRef.current = true;
+      if (intent.capability !== null) {
+        handleSelectCapability(intent.capability, intent.tools);
+        return;
+      }
+      if (intent.tools.length) tools = selectLaunchTools(activeCap, intent.tools);
+    }
+
+    const selection = launchToolSelectionRef.current;
+    if (selection?.sessionKey === state.sessionKey && selection.capability === activeCap.value) {
+      tools = selection.tools.filter((tool) => available.includes(tool));
+    } else {
+      launchToolSelectionRef.current = null;
+    }
+    const current = state.enabledTools;
+    if (current.length !== tools.length || current.some((tool, idx) => tool !== tools[idx])) {
+      setTools(tools);
+    }
+  }, [
+    activeCap,
+    handleSelectCapability,
+    isCapabilityCatalogLoading,
+    selectLaunchTools,
+    setTools,
+    state.enabledTools,
+    state.sessionKey,
+    toolsForCapability,
+    userEnabledTools,
+  ]);
 
   const fileToAttachment = fileToPendingAttachment;
 
