@@ -151,16 +151,18 @@ test('imported-session list caches by workspace and invalidates only after succe
 })
 
 test('learning records and memory snapshots preserve scoped JSON requests and partial failure fallback', async () => {
-  const called = new Set<string>()
+  const calls: Array<{ url: URL; init?: RequestInit }> = []
+  const entity = { id: 'book-1', label: 'Fixture', ts: '2026-12-25', content: 'Evidence' }
   const env = fixture(async (input, init) => {
     const url = scoped(input)
-    called.add(url.pathname)
-    assert.equal(url.searchParams.get('dt_workspace'), 'alpha')
-    assert.equal(init?.credentials, 'include')
+    calls.push({ url, init })
     if (url.pathname === '/api/mastery-paths/reading/records') {
       return Response.json({ progress: [], activities: [] })
     }
     if (url.pathname === '/api/memory/snapshot/chat') throw new TypeError('offline')
+    if (url.pathname === '/api/memory/snapshot/book') {
+      return Response.json({ entities: [entity] })
+    }
     if (url.pathname.startsWith('/api/memory/snapshot/')) return Response.json({ entities: [] })
     return Response.json({ content: '# Fixture' })
   })
@@ -168,9 +170,24 @@ test('learning records and memory snapshots preserve scoped JSON requests and pa
     assert.deepEqual(await listLearningRecords(), { progress: [], activities: [] })
     const snapshot = await fetchMemorySnapshot()
     assert.deepEqual(snapshot.l1.chat, [])
+    assert.deepEqual(snapshot.l1.book, [entity])
     assert.equal(snapshot.l2.book.title, 'Fixture')
     assert.equal(snapshot.l3.profile.title, 'Fixture')
-    assert.equal(called.size, 1 + SURFACES.length * 2 + L3_SLOTS.length)
+    // The snapshot intentionally catches each transport error. Assert the
+    // captured requests here, beyond that fallback boundary.
+    assert.deepEqual(
+      calls.map(({ url }) => url.pathname).sort(),
+      [
+        '/api/mastery-paths/reading/records',
+        ...SURFACES.map(surface => `/api/memory/snapshot/${surface}`),
+        ...SURFACES.map(surface => `/api/memory/doc/L2/${surface}`),
+        ...L3_SLOTS.map(slot => `/api/memory/doc/L3/${slot}`),
+      ].sort()
+    )
+    for (const { url, init } of calls) {
+      assert.equal(url.searchParams.get('dt_workspace'), 'alpha')
+      assert.equal(init?.credentials, 'include')
+    }
   } finally {
     env.restore()
   }
