@@ -1,7 +1,11 @@
 "use client";
 
 import Tooltip from "@/shared/ui/Tooltip";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "@/shared/ui/Button";
+import { Dialog } from "@/shared/ui/Dialog";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { activeWorkspaceId } from "@/lib/workspace-scope";
+import { recoveryPrincipal } from "@/lib/recovery-principal";
 import {
   CheckCircle2,
   FolderSync,
@@ -25,6 +29,34 @@ import { listLinkedFolders } from "@/features/knowledge/api/folders";
 import ProcessLogs from "@/components/common/ProcessLogs";
 import LinkFolderModal from "./LinkFolderModal";
 
+interface FolderContext {
+  kbRef: string;
+  workspaceId: string;
+  principal: string | null;
+}
+
+interface UnlinkTarget extends FolderContext {
+  folderId: string;
+  path: string;
+}
+
+function captureFolderContext(kbRef: string): FolderContext {
+  return {
+    kbRef,
+    workspaceId: activeWorkspaceId(),
+    principal: recoveryPrincipal(),
+  };
+}
+
+function sameFolderContext(a: FolderContext | null, b: FolderContext): boolean {
+  return (
+    a !== null &&
+    a.kbRef === b.kbRef &&
+    a.workspaceId === b.workspaceId &&
+    a.principal === b.principal
+  );
+}
+
 interface KbLinkedFoldersSectionProps {
   kb: KnowledgeBase;
   task?: TaskState;
@@ -42,12 +74,28 @@ export default function KbLinkedFoldersSection({
 }: KbLinkedFoldersSectionProps) {
   const { t } = useTranslation();
   const kbRef = knowledgeBaseRef(kb);
-  const [folders, setFolders] = useState<LinkedFolderInfo[]>([]);
+  // Keep the list and its request-start context in the same state update:
+  // a late list response must not grant an old row authority in a new scope.
+  const [folderList, setFolderList] = useState<{
+    items: LinkedFolderInfo[];
+    context: FolderContext | null;
+  }>({ items: [], context: null });
+  const folders = folderList.items;
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [linkOpen, setLinkOpen] = useState(false);
+  const [unlinkTarget, setUnlinkTarget] = useState<UnlinkTarget | null>(null);
+  const [unlinkError, setUnlinkError] = useState<string | null>(null);
   const [unlinkingId, setUnlinkingId] = useState<string | null>(null);
+  const unlinkInFlight = useRef(false);
+  const cancelUnlinkRef = useRef<HTMLButtonElement>(null);
+  const linkButtonRef = useRef<HTMLButtonElement>(null);
+  const currentKbRef = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    currentKbRef.current = kbRef;
+    return () => { currentKbRef.current = null; };
+  }, [kbRef]);
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [activeSyncFolderId, setActiveSyncFolderId] = useState<string | null>(
     null,
@@ -58,6 +106,7 @@ export default function KbLinkedFoldersSection({
   const observedSyncTaskRef = useRef<string | null>(null);
 
   const refresh = useCallback(async () => {
+    const context = captureFolderContext(kbRef);
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 15_000);
     setLoading(true);
@@ -67,7 +116,7 @@ export default function KbLinkedFoldersSection({
       const result = await listLinkedFolders(kbRef, {
         signal: controller.signal,
       });
-      setFolders(result);
+      setFolderList({ items: result, context });
       setError(null);
     } catch (err) {
       let message: string;
@@ -112,24 +161,73 @@ export default function KbLinkedFoldersSection({
     await refresh();
   };
 
-  const handleUnlink = async (folder: LinkedFolderInfo) => {
-    if (
-      !window.confirm(
-        t(
-          "Unlinking stops future syncs. Files already imported remain in this knowledge base.",
-        ),
-      )
-    ) {
+  const openUnlink = (folder: LinkedFolderInfo) => {
+    if (readOnly || activeSync || unlinkInFlight.current) return;
+    const context = folderList.context;
+    if (!context || !sameFolderContext(context, captureFolderContext(kbRef))) {
+      void refresh();
       return;
     }
-    setUnlinkingId(folder.id);
+    setUnlinkError(null);
+    setUnlinkTarget({
+      ...context,
+      folderId: folder.id,
+      path: folder.path,
+    });
+  };
+
+  const handleUnlink = async () => {
+    if (!unlinkTarget || unlinkInFlight.current) return;
+    const target = unlinkTarget;
+    const matchesContext = () =>
+      currentKbRef.current === target.kbRef &&
+      sameFolderContext(target, captureFolderContext(target.kbRef));
+
+    // Unlike window.confirm, the shared dialog does not block navigation or
+    // task updates. Recheck the exact KB, scope, folder and editability
+    // immediately before sending the mutation.
+    if (
+      !matchesContext() ||
+      !sameFolderContext(folderList.context, target) ||
+      readOnly ||
+      activeSync ||
+      !folders.some((item) => item.id === target.folderId && item.path === target.path)
+    ) {
+      setUnlinkTarget(null);
+      return;
+    }
+
+    unlinkInFlight.current = true;
+    setUnlinkingId(target.folderId);
+    setUnlinkError(null);
     setError(null);
     try {
-      await onUnlinkFolder(folder.id);
-      setFolders((current) => current.filter((item) => item.id !== folder.id));
+      await onUnlinkFolder(target.folderId);
+      if (matchesContext()) {
+        setFolderList((current) =>
+          sameFolderContext(current.context, target)
+            ? {
+                ...current,
+                items: current.items.filter(
+                  (item) => item.id !== target.folderId || item.path !== target.path,
+                ),
+              }
+            : current,
+        );
+        requestAnimationFrame(() => linkButtonRef.current?.focus());
+      }
+      setUnlinkTarget(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      if (matchesContext()) {
+        const message = err instanceof Error ? err.message : String(err);
+        setError(message);
+        setUnlinkError(message);
+        requestAnimationFrame(() => cancelUnlinkRef.current?.focus());
+      } else {
+        setUnlinkTarget(null);
+      }
     } finally {
+      unlinkInFlight.current = false;
       setUnlinkingId(null);
     }
   };
@@ -223,8 +321,9 @@ export default function KbLinkedFoldersSection({
         } side="top">
           <button
             type="button"
+            ref={linkButtonRef}
             onClick={() => setLinkOpen(true)}
-            disabled={readOnly || activeSync}
+            disabled={readOnly || activeSync || unlinkingId !== null}
             className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md bg-[var(--primary)] px-3 py-2 text-[12px] font-medium text-[var(--primary-foreground)] transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-45"
             aria-label={t("Link folder")}
           >
@@ -274,7 +373,7 @@ export default function KbLinkedFoldersSection({
           <button
             type="button"
             onClick={() => setLinkOpen(true)}
-            disabled={readOnly || activeSync}
+            disabled={readOnly || activeSync || unlinkingId !== null}
             className="mt-3 inline-flex min-h-9 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-[12px] font-medium text-[var(--foreground)] transition-colors hover:bg-[var(--muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-45"
           >
             <FolderSync className="h-3.5 w-3.5" />
@@ -290,13 +389,14 @@ export default function KbLinkedFoldersSection({
               result={syncResults[folder.id]}
               readOnly={readOnly}
               busy={activeSync}
+              unlinkPending={unlinkingId !== null}
               syncing={
                 activeSync &&
                 (activeSyncFolderId === null || activeSyncFolderId === folder.id)
               }
               unlinking={unlinkingId === folder.id}
               onSync={() => void handleSync(folder)}
-              onUnlink={() => void handleUnlink(folder)}
+              onUnlink={() => openUnlink(folder)}
             />
           ))}
         </div>
@@ -307,6 +407,50 @@ export default function KbLinkedFoldersSection({
           "Sync now imports new or modified supported files. Deleted or renamed source files are not removed yet.",
         )}
       </p>
+
+      <Dialog
+        open={unlinkTarget !== null}
+        alert
+        title={t("Unlink {{path}}", { path: unlinkTarget?.path ?? "" })}
+        description={t(
+          "Unlinking stops future syncs. Files already imported remain in this knowledge base.",
+        )}
+        size="sm"
+        closeLabel={t("Close")}
+        closeOnBackdrop={false}
+        busy={unlinkingId !== null}
+        onClose={() => setUnlinkTarget(null)}
+        footer={
+          <>
+            <Button
+              ref={cancelUnlinkRef}
+              variant="secondary"
+              data-autofocus
+              disabled={unlinkingId !== null}
+              onClick={() => setUnlinkTarget(null)}
+            >
+              {t("Cancel")}
+            </Button>
+            <Button
+              variant="danger"
+              loading={unlinkingId !== null}
+              disabled={readOnly || activeSync}
+              onClick={(event) => {
+                event.currentTarget.closest<HTMLElement>('[role="alertdialog"]')?.focus();
+                void handleUnlink();
+              }}
+            >
+              {t("Unlink folder")}
+            </Button>
+          </>
+        }
+      >
+        {unlinkError && (
+          <div role="alert" className="text-sm text-destructive">
+            {unlinkError}
+          </div>
+        )}
+      </Dialog>
 
       <LinkFolderModal
         isOpen={linkOpen}
@@ -322,6 +466,7 @@ function LinkedFolderCard({
   result,
   readOnly,
   busy,
+  unlinkPending,
   syncing,
   unlinking,
   onSync,
@@ -331,6 +476,7 @@ function LinkedFolderCard({
   result?: SyncFolderResponse;
   readOnly: boolean;
   busy: boolean;
+  unlinkPending: boolean;
   syncing: boolean;
   unlinking: boolean;
   onSync: () => void;
@@ -339,7 +485,7 @@ function LinkedFolderCard({
   const { t } = useTranslation();
   const addedAt = formatKnowledgeTimestamp(folder.added_at);
   const lastSync = formatKnowledgeTimestamp(folder.last_sync ?? undefined);
-  const actionDisabled = readOnly || busy || unlinking;
+  const actionDisabled = readOnly || busy || unlinkPending;
 
   return (
     <div className="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3">
@@ -390,7 +536,10 @@ function LinkedFolderCard({
           <Tooltip label={t("Unlink folder")} side="top">
             <button
               type="button"
-              onClick={onUnlink}
+              onClick={(event) => {
+                event.currentTarget.focus();
+                onUnlink();
+              }}
               disabled={actionDisabled}
               aria-label={t("Unlink {{path}}", { path: folder.path })}
               className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-md border border-transparent px-2 py-2 text-[var(--muted-foreground)] transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-45 dark:hover:bg-red-950/30"
