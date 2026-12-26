@@ -1,6 +1,5 @@
-import { apiFetch, apiUrl as baseApiUrl } from "@/lib/api";
+import { apiFetch, apiUrl as baseApiUrl, asJsonOrThrow as asJson } from "@/shared/api/client";
 import { invalidateClientCache, withClientCache } from "@/lib/client-cache";
-import { asJsonOrThrow as asJson } from "@/lib/api";
 
 function skillWorkspace(): string {
   return typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("skill_workspace") ?? "";
